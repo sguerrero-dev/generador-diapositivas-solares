@@ -1,0 +1,355 @@
+/* Generador de diapositivas Salva Energy — lectura del Excel y armado del PowerPoint.
+   Usa los globales XLSX (SheetJS) y PptxGenJS. ASSETS viene de assets.js. */
+
+const SHEETS = ['Datos2', 'Área', 'Cálculos', 'Liquidación', 'SIGO', 'Capital propio', 'A O&M', 'Resumen', 'Capex completo', 'Prestamo 5 años'];
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+function sheetNamesToRead(allNames) {
+  const out = [];
+  for (const want of SHEETS) {
+    const hit = allNames.find(n => norm(n) === norm(want));
+    if (hit) out.push(hit);
+  }
+  return out;
+}
+
+function makeReader(wb) {
+  const map = {};
+  for (const n of wb.SheetNames) map[norm(n)] = wb.Sheets[n];
+  const missing = new Set();
+  const sh = name => { const s = map[norm(name)]; if (!s) missing.add(name); return s; };
+  const v = (name, addr) => { const s = sh(name); const c = s && s[addr]; return c ? c.v : null; };
+  const num = (name, addr) => { const x = v(name, addr); return typeof x === 'number' && isFinite(x) ? x : (x != null && !isNaN(parseFloat(x)) ? parseFloat(x) : null); };
+  const row = (name, r, c1, c2) => { const out = []; for (let c = XLSX.utils.decode_col(c1); c <= XLSX.utils.decode_col(c2); c++) out.push(v(name, XLSX.utils.encode_col(c) + r)); return out; };
+  const col = (name, c, r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push(v(name, c + r)); return out; };
+  return { v, num, row, col, missing };
+}
+
+const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+function mesLabel(x) {
+  let d = null;
+  if (x instanceof Date) d = x;
+  else if (typeof x === 'number' && x > 20000) { const p = XLSX.SSF.parse_date_code(x); d = new Date(Date.UTC(p.y, p.m - 1, p.d)); }
+  if (!d) return x == null ? '' : String(x);
+  return MES[d.getUTCMonth()] + '-' + String(d.getUTCFullYear()).slice(2);
+}
+const n0 = x => (typeof x === 'number' && isFinite(x) ? x : 0);
+
+/* Extrae todos los valores de cada diapositiva. */
+function extract(wb) {
+  const R = makeReader(wb);
+  const D = {};
+  // Diapositiva 3 — Datos2
+  const mesesRaw = R.row('Datos2', 5, 'N', 'Z');
+  D.s3 = {
+    meses: mesesRaw.map(mesLabel),
+    costo: R.row('Datos2', 7, 'N', 'Z').map(n0),
+    consumo: R.row('Datos2', 6, 'N', 'Z').map(n0),
+  };
+  D.s3.costoAnual = Math.round(D.s3.costo.slice(0, 12).reduce((a, b) => a + b, 0)) * 1000;
+  // Diapositiva 4 — Área
+  const txt = String(R.v('Área', 'B3') || '');
+  const m = txt.match(/(\d+[.,]?\d*)\s*m/i);
+  const req = R.num('Cálculos', 'C47');
+  D.s4 = { areaReq: req != null ? Math.round(req) : null, areaDisp: m ? Math.round(parseFloat(m[1].replace(',', '.'))) : (req != null ? Math.round(req) : null), nota: txt };
+  // Diapositiva 5 — Cálculos y Liquidación
+  let inv = '';
+  for (let r = 9; r <= 16; r++) {
+    const d = String(R.v('Capex completo', 'B' + r) || ''), q = R.num('Capex completo', 'F' + r);
+    if (/inversor/i.test(d) && q > 0) {
+      const kw = (d.match(/(\d+[.,]?\d*)\s*kw/i) || [])[1], vac = (d.match(/(\d+)\s*v/i) || [])[1];
+      const marca = /goodwe/i.test(d) ? 'GoodWe' : '';
+      const tipo = /on\s*grid/i.test(d) ? 'on grid ' : /h[ií]brid/i.test(d) ? 'híbrido ' : '';
+      inv += (inv ? ', ' : '') + `${q} Inv ${tipo}${vac ? vac + 'V ' : ''}${kw ? kw + 'kw ' : ''}${marca}`.trim();
+    }
+  }
+  D.s5 = {
+    np: R.num('Cálculos', 'D2'), pm: R.num('Cálculos', 'H3'), potencia: R.num('Cálculos', 'D8'),
+    inversor: inv || '1 Inversor',
+    produccion: R.num('Liquidación', 'D2'), consumo: R.num('Liquidación', 'D3'),
+    horaConsumo: R.col('Liquidación', 'D', 6, 29).map(n0), horaProd: R.col('Liquidación', 'E', 6, 29).map(n0),
+    importada: R.num('Liquidación', 'F37'), importadaPct: R.num('Liquidación', 'H37'),
+    excedentes: R.num('Liquidación', 'F32'), excedentesPct: R.num('Liquidación', 'H32'),
+    autoconsumo: R.num('Liquidación', 'F38'), autoconsumoPct: R.num('Liquidación', 'H38'),
+  };
+  // Diapositiva 6 — Resumen (factura)
+  D.s6 = {
+    meses: R.row('Resumen', 12, 'E', 'Q').map(mesLabel),
+    actual: R.row('Resumen', 13, 'E', 'Q').map(n0),
+    costoESFV: R.row('Resumen', 15, 'E', 'Q').map(n0),
+    futura: R.row('Resumen', 14, 'F', 'R').map(n0),
+    ahorro: R.row('Resumen', 17, 'E', 'Q').map(n0),
+  };
+  // Diapositiva 7 — SIGO
+  D.s7 = { detalle: [], flujo: [] };
+  for (let r = 4; r <= 11; r++) {
+    const l = R.v('SIGO', 'A' + r);
+    if (l) D.s7.detalle.push([String(l), n0(R.num('SIGO', 'D' + r)), n0(R.num('SIGO', 'E' + r))]);
+  }
+  D.s7.total = [n0(R.num('SIGO', 'D12')), n0(R.num('SIGO', 'E12'))];
+  for (let r = 17; r <= 20; r++) {
+    const l = R.v('SIGO', 'C' + r);
+    if (l) D.s7.flujo.push([String(l).trim(), n0(R.num('SIGO', 'D' + r)), n0(R.num('SIGO', 'E' + r)), n0(R.num('SIGO', 'F' + r))]);
+  }
+  // Diapositiva 8 — Capital propio, A O&M, Préstamo 5 años
+  const anios = R.row('Capital propio', 49, 'G', 'Z'), acum = R.row('Capital propio', 52, 'G', 'Z');
+  D.s8 = { anios: [], acum: [] };
+  anios.forEach((a, i) => { if (a != null && a !== '' && typeof acum[i] === 'number') { D.s8.anios.push(String(a)); D.s8.acum.push(Math.round(acum[i])); } });
+  const vc = r => [n0(R.num('Capital propio', 'B' + r)), n0(R.num('Capital propio', 'D' + r))];
+  D.s8.vc = { actual: vc(64), esf: vc(65), ahorro: vc(66), pct: vc(67) };
+  const om = R.row('A O&M', 3, 'B', 'U').map(n0);
+  const first = om.findIndex(x => x > 0);
+  const omFull = first >= 0 && om[first + 1] ? first + 1 : first; // primer año completo
+  D.s8.omAnual = omFull >= 0 ? om[omFull] : 0;
+  D.s8.om5 = first >= 0 ? om.slice(first, first + 5).reduce((a, b) => a + b, 0) : 0;
+  const fl = R.row('Capital propio', 50, 'G', 'Z').map(n0);
+  const fpos = fl.findIndex(x => x > 0);
+  D.s8.ahorroAnual = fpos >= 0 ? fl[fpos] : 0;
+  D.s8.ahorro10 = fpos >= 0 ? fl.slice(fpos, fpos + 10).reduce((a, b) => a + b, 0) : 0;
+  D.s8.retorno = R.num('Capital propio', 'B61');
+  D.s8.cuota = R.num('Prestamo 5 años', 'L7') || R.num('Prestamo 5 años', 'H4');
+  const plazo = R.num('Prestamo 5 años', 'D6'), tasa = R.num('Prestamo 5 años', 'D5');
+  D.s8.condiciones = `${plazo || 5} años, Tasa ${tasa != null ? +(tasa * 100).toFixed(2) : 17}% E.A.`;
+  // Diapositiva 9 — Capex completo
+  D.s9 = { iva: R.num('Capex completo', 'P174'), renta: R.num('Capex completo', 'P175'), dep: R.num('Capex completo', 'P176'), upme: '$1.566.000 iva incluido' };
+  D.missing = [...R.missing];
+  return D;
+}
+
+/* ---------------------------------------------------------------- PowerPoint */
+const C = { green: '31674A', navy: '15172C', lime: 'E4EAA9', bar: 'E6FEAC', mint: 'A3D1B2', ink: '1D1D1B', grey: 'F2F2F2', white: 'FFFFFF', deep: '0D3B2C' };
+const FT = 'Montserrat', FB = 'Calibri';
+const fmt = x => (x == null || !isFinite(x) ? '' : new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Math.round(x)));
+const money = x => '$ ' + fmt(x);
+const pct = x => (x == null || !isFinite(x) ? '' : Math.round(x * 100) + '%');
+const kwh = x => fmt(x) + ' kWh-mes';
+
+function img(slide, key, x, y, w, h) {
+  const a = ASSETS[key]; if (!a) return;
+  // encaja dentro de la caja respetando proporción
+  const r = a.w / a.h; let W = w, H = w / r; if (H > h) { H = h; W = h * r; }
+  slide.addImage({ data: a.data, x: x + (w - W) / 2, y: y + (h - H) / 2, w: W, h: H });
+}
+function title(slide, text, o = {}) {
+  slide.addText(text, Object.assign({ x: 0.5, y: 0.35, w: 9.5, h: 0.75, fontFace: FT, fontSize: 30, bold: true, color: C.navy, charSpacing: 3, margin: 0 }, o));
+}
+
+function build(D, opts) {
+  const pptx = opts.deck || new PptxGenJS();
+  pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
+  pptx.title = 'Análisis conceptual sistema solar ' + (opts.cliente || '');
+  const W = 13.333, H = 7.5;
+  let s;
+
+  // 1 · Portada logo
+  s = pptx.addSlide(); s.background = { color: C.green };
+  s.addShape('line', { x: 0, y: 0.75, w: W, h: 0, line: { color: C.mint, width: 0.75, dashType: 'dash' } });
+  img(s, 'logo_big', W / 2 - 2.2, 1.6, 4.4, 4.2);
+
+  // 2 · Título
+  s = pptx.addSlide(); s.background = { color: C.green };
+  s.addImage({ data: ASSETS.cover_bg.data, x: 0, y: 0, w: 9.3, h: H, transparency: 82 });
+  s.addShape('rect', { x: 9.3, y: 0, w: W - 9.3, h: H, fill: { color: C.grey } });
+  img(s, 'logo_green', 9.9, 0.15, 2.9, 0.45);
+  s.addText('Sistema Solar\nFotovoltaico', { x: 0.75, y: 4.6, w: 8, h: 1.4, fontFace: FT, fontSize: 40, color: C.white, charSpacing: 8, margin: 0, valign: 'bottom', paraSpaceBefore: 0, lineSpacingMultiple: 0.85 });
+  s.addText('ANALISIS CONCEPTUAL', { x: 0.95, y: 6.15, w: 5, h: 0.3, fontFace: FB, fontSize: 10, italic: true, color: C.white, margin: 0 });
+  const tit = (t, y) => s.addText(t, { x: 9.3, y, w: W - 9.3, h: 1.1, fontFace: 'Rockwell', fontSize: 22, bold: true, color: C.ink, align: 'center', valign: 'middle', margin: 0 });
+  tit((opts.sistema || 'SISTEMA SOLAR').toUpperCase(), 1.4);
+  tit((opts.cliente || 'RESIDENCIAL').toUpperCase(), 3.4);
+  tit((opts.ubicacion || '').toUpperCase(), 5.4);
+
+  // 3 · Situación energía tradicional
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0, y: 6.2, w: W, h: 1.3, fill: { color: C.green } });
+  title(s, 'Situación Energía tradicional', { x: 0.65, y: 0.25 });
+  s.addText('Consumo supuesto de energía (Basado en cuadro de Cargas y tarifa de la zona)', { x: 0.65, y: 0.95, w: 11, h: 0.4, fontFace: FB, fontSize: 16, color: C.ink, margin: 0 });
+  img(s, 'icon', 12.4, 0.3, 0.55, 0.55);
+  s.addChart([
+    { type: 'bar', data: [{ name: 'Costo energía', labels: D.s3.meses, values: D.s3.costo }], options: { barGapWidthPct: 40, chartColors: [C.bar], showValue: true, dataLabelFormatCode: '"$" #,##0', dataLabelFontSize: 8, dataLabelPosition: 'outEnd' } },
+    { type: 'line', data: [{ name: 'Consumo actual', labels: D.s3.meses, values: D.s3.consumo }], options: { chartColors: [C.navy], lineSize: 1.5, lineDataSymbol: 'none' } },
+  ], { x: 0.9, y: 1.5, w: 10.8, h: 4.0, showLegend: true, legendPos: 'b', legendFontSize: 9, showTitle: true, title: 'Costo de la energia en miles de pesos', titleFontSize: 11, titleColor: '595959', valAxisLabelFormatCode: '"$" #,##0', valAxisLabelFontSize: 9, catAxisLabelFontSize: 9, valGridLine: { style: 'none' } });
+  s.addText('COSTO ENERGIA ULTIMO AÑO: ' + '$' + fmt(D.s3.costoAnual), { x: 0.9, y: 5.55, w: 10.8, h: 0.45, fontFace: FB, fontSize: 16, color: C.ink, align: 'center', margin: 0 });
+
+  // 4 · Requerimientos
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 11.2, y: 0, w: W - 11.2, h: H, fill: { color: C.green } });
+  img(s, 'logo_light', 11.4, 0.5, 1.75, 0.4);
+  s.addShape('roundRect', { x: 0, y: 0.35, w: 5.6, h: 0.95, fill: { color: C.lime }, rectRadius: 0.12 });
+  s.addText('REQUERIMIENTOS', { x: 0, y: 0.35, w: 5.6, h: 0.95, fontFace: FT, fontSize: 26, bold: true, color: C.deep, charSpacing: 5, align: 'center', valign: 'middle', margin: 0 });
+  s.addText([
+    { text: `Área disponible: ${fmt(D.s4.areaDisp)}m2`, options: { bullet: true, color: '1F3864' } },
+    { text: `Área requerida: ${fmt(D.s4.areaReq)}m2`, options: { bullet: true, color: C.ink } },
+  ], { x: 0.4, y: 1.75, w: 7, h: 0.9, fontFace: FB, fontSize: 18, margin: 0, paraSpaceAfter: 2 });
+  const box = { x: 0.6, y: 2.95, w: 9.6, h: 4.1 };
+  if (opts.foto) {
+    const r = opts.foto.w / opts.foto.h; let fw = box.w, fh = fw / r; if (fh > box.h) { fh = box.h; fw = fh * r; }
+    s.addImage({ data: opts.foto.data, x: box.x + (box.w - fw) / 2, y: box.y + (box.h - fh) / 2, w: fw, h: fh });
+  } else {
+    s.addShape('rect', { ...box, fill: { color: C.grey }, line: { color: 'BFBFBF', dashType: 'dash', width: 1 } });
+    s.addText('Pega aquí la foto del área\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...box, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle' });
+  }
+
+  // 5 · Tamaño del sistema
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0, y: 0, w: 0.55, h: H, fill: { color: C.navy } });
+  title(s, 'Tamaño del Sistema', { x: 0.75, y: 0.4, fontSize: 32, charSpacing: 8, color: C.deep });
+  const t5 = (runs, y, h = 0.4) => s.addText(runs, { x: 1.5, y, w: 4.3, h, fontFace: FB, fontSize: 13, color: C.ink, margin: 0 });
+  t5(`${fmt(D.s5.np)} Paneles ${fmt(D.s5.pm)}W,`, 2.6); t5(D.s5.inversor, 3.0);
+  t5([{ text: 'Potencia:  ' }, { text: `${fmt(D.s5.potencia)} Wp`, options: { bold: true } }], 3.65);
+  t5('Promedio producción:', 4.0); t5([{ text: kwh(D.s5.produccion), options: { bold: true } }], 4.35);
+  t5('Promedio consumo red (ACTUAL)', 5.6); s.addText(kwh(D.s5.consumo), { x: 1.5, y: 5.95, w: 4.3, h: 0.4, fontFace: FB, fontSize: 13, bold: true, color: C.ink, margin: 0 });
+  const hrs = Array.from({ length: 24 }, (_, i) => String(i + 1));
+  s.addShape('rect', { x: 5.95, y: 2.55, w: 5.65, h: 3.2, fill: { color: 'D9D9D9' } });
+  s.addChart('area', [
+    { name: 'Consumo horario', labels: hrs, values: D.s5.horaConsumo },
+    { name: 'Producción Horaria', labels: hrs, values: D.s5.horaProd },
+  ], { x: 5.95, y: 2.55, w: 5.65, h: 3.2, chartColors: [C.navy, C.bar], chartColorsOpacity: 90, showTitle: true, title: 'Funcionamiento Sistema Solar', titleFontSize: 12, titleColor: '404040', titleBold: true, showLegend: true, legendPos: 'b', legendFontSize: 7, valAxisLabelFontSize: 7, catAxisLabelFontSize: 7, valAxisLabelFormatCode: '0.0', valGridLine: { style: 'none' }, plotArea: { fill: { color: 'D9D9D9' } } });
+  const call = (t, x, y, w, col = C.navy) => s.addText(t, { x, y, w, h: 0.5, fontFace: FB, fontSize: 8, color: col, margin: 0 });
+  call(`Energia Importada\n${fmt(D.s5.importada)}  kWh-mes\n(${pct(D.s5.importadaPct)})`, 6.45, 2.95, 1.3);
+  call(`Excedentes\n${fmt(D.s5.excedentes)} kWh-mes\n(${pct(D.s5.excedentesPct)})`, 8.4, 2.85, 1.3);
+  call(`Autoconsumo\n${fmt(D.s5.autoconsumo)} kWh-mes\n(${pct(D.s5.autoconsumoPct)})`, 10.2, 4.15, 1.2, C.white);
+  s.addText('EL SISTEMA ON GRID ESTARA CONECTADO Y SERA\nDEPENDIENTE AL OPERADOR DE RED', { x: 5.95, y: 5.85, w: 5.65, h: 0.5, fontFace: FB, fontSize: 10, color: C.ink, align: 'center', margin: 0 });
+  img(s, 'logo_green', 10.5, 6.75, 1.6, 0.35);
+
+  // 6 · Factura de energía
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0, y: 0, w: W, h: 0.85, fill: { color: C.green } });
+  img(s, 'icon', 12.55, 0.2, 0.45, 0.45);
+  s.addText('Así se vería la factura de energía', { x: 0.35, y: 1.05, w: 9, h: 0.5, fontFace: FT, fontSize: 18, bold: true, color: C.deep, margin: 0 });
+  s.addChart([
+    { type: 'bar', data: [
+      { name: 'Factura Actual Aire', labels: D.s6.meses, values: D.s6.actual },
+      { name: 'Costo ESFV', labels: D.s6.meses, values: D.s6.costoESFV },
+      { name: 'Factura Futura Aire', labels: D.s6.meses, values: D.s6.futura },
+    ], options: { barGrouping: 'clustered', barGapWidthPct: 60, chartColors: [C.green, C.bar, C.navy] } },
+    { type: 'line', data: [{ name: 'Ahorro', labels: D.s6.meses, values: D.s6.ahorro }], options: { chartColors: ['F2D64B'], lineSize: 1.5, lineDataSymbol: 'none' } },
+  ], { x: 1.2, y: 1.7, w: 10.9, h: 4.6, showTitle: true, title: 'Comparativo Facturación de energia', titleFontSize: 11, titleColor: '595959', showLegend: true, legendPos: 'b', legendFontSize: 8, valAxisLabelFormatCode: '0.000', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' } });
+  s.addText([{ text: 'Nota: ', options: { bold: true } }, { text: 'Los datos aquí presentados corresponden a una proyección de la factura de energía con y sin sistema solar fotovoltaico, la misma podrá variar dependiendo de los hábitos de consumo, y el valor de los precios de bolsa y tarifas de energía' }], { x: 1.0, y: 6.6, w: 11.8, h: 0.55, fontFace: FB, fontSize: 9.5, color: C.ink, margin: 0 });
+
+  // 7 · Valor de la planta solar
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0, y: 0, w: W, h: 0.75, fill: { color: C.green } });
+  s.addText('Valor de la Planta Solar', { x: 0.45, y: 0, w: 8, h: 0.75, fontFace: FT, fontSize: 24, bold: true, color: C.lime, charSpacing: 4, valign: 'middle', margin: 0 });
+  img(s, 'logo_light', 10.8, 0.18, 1.9, 0.4);
+  const th = (t, a = 'left') => ({ text: t, options: { bold: true, fill: { color: C.green }, color: C.white, align: a } });
+  const td = (t, a = 'left', o = {}) => ({ text: t, options: Object.assign({ align: a }, o) });
+  const detRows = [[th('DETALLE'), th('PV antes IVA', 'right'), th('PV Iva Incluido', 'right')]];
+  D.s7.detalle.forEach(r => detRows.push([td(r[0]), td(money(r[1]), 'right'), td(money(r[2]), 'right')]));
+  const tot = { bold: true, fill: { color: C.green }, color: C.white };
+  detRows.push([td('Total general', 'left', tot), td(money(D.s7.total[0]), 'right', tot), td(money(D.s7.total[1]), 'right', tot)]);
+  s.addTable(detRows, { x: 2.7, y: 1.35, w: 7.6, colW: [3.9, 1.85, 1.85], fontFace: FB, fontSize: 8.5, color: C.ink, rowH: 0.22, margin: [0.02, 0.06, 0.02, 0.06], border: { type: 'none' } });
+  // cronograma (fijo, editable)
+  const act = [['Orden de compra', [1]], ['Gestión Contractual', [1]], ['Anticipo (35%)', [1, 2]], ['Diseño', [3, 4, 5]], ['Adquisición Paneles e inversores', [3, 4]], ['Segundo Pago (25%)', [5]], ['Adquisición Inversores', [6, 7]], ['Tercer Pago (20%)', [8]], ['Instalación', [7, 8, 9]], ['Pruebas y Puesta en servicio', [10]], ['Cuarto Pago (20%)', [10]]];
+  const gb = { type: 'solid', pt: 0.5, color: '000000' };
+  const gRows = [[{ text: 'Semana', options: { bold: true, align: 'center', border: gb } }, ...Array.from({ length: 10 }, (_, i) => ({ text: String(i + 1), options: { bold: true, align: 'center', border: gb } }))]];
+  act.forEach(([a, w]) => gRows.push([{ text: a, options: { bold: true, border: gb } }, ...Array.from({ length: 10 }, (_, i) => ({ text: '', options: { border: gb, fill: { color: w.includes(i + 1) ? C.green : C.white } } }))]));
+  s.addTable(gRows, { x: 0.6, y: 4.2, w: 5.6, colW: [1.9, ...Array(10).fill(0.37)], fontFace: 'Cambria', fontSize: 6.5, rowH: 0.19, margin: [0, 0.03, 0, 0.03] });
+  const fb = { type: 'solid', pt: 0.75, color: C.green };
+  const fRows = [[th('Flujo de caja', 'center'), th('Porcentaje', 'center'), th('Valor antes  IVA', 'center'), th('Valor con IVA', 'center')]];
+  D.s7.flujo.forEach(r => fRows.push([td(r[0], 'center'), td(pct(r[1]), 'center'), td(money(r[2]), 'center'), td(money(r[3]), 'center')]));
+  const sum = i => D.s7.flujo.reduce((a, r) => a + r[i], 0);
+  fRows.push([td('Total', 'center', tot), td(pct(sum(1)), 'center', tot), td(money(sum(2)), 'center', tot), td(money(sum(3)), 'center', tot)]);
+  fRows.forEach(r => r.forEach(c => (c.options.border = fb)));
+  s.addTable(fRows, { x: 6.85, y: 4.2, w: 6.1, colW: [2.1, 1.0, 1.5, 1.5], fontFace: FB, fontSize: 9.5, color: C.ink, rowH: 0.36, valign: 'middle' });
+
+  // 8 · Indicadores económicos
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0.45, y: 0, w: 2.6, h: 2.6, fill: { color: C.green } });
+  s.addShape('wave', { x: 0.45, y: 2.35, w: 2.6, h: 0.6, fill: { color: C.green } });
+  s.addText('Indicadores\neconómicos\nCapital propio', { x: 0.45, y: 0.2, w: 2.6, h: 2.3, fontFace: FB, fontSize: 21, bold: true, color: C.lime, align: 'center', valign: 'middle', margin: 0 });
+  const kb = { type: 'solid', pt: 0.75, color: C.green };
+  const kt = (rows, y) => {
+    const tr = rows.map((r, i) => i === 0 ? [{ text: r[0], options: { bold: true, fill: { color: C.green }, color: C.white, colspan: 2 } }] : [{ text: r[0], options: { border: kb } }, { text: r[1], options: { border: kb } }]);
+    s.addTable(tr, { x: 6.95, y, w: 5.9, colW: [3.6, 2.3], fontFace: FB, fontSize: 10, color: C.ink, rowH: 0.26, margin: [0, 0.08, 0, 0.08], valign: 'middle' });
+  };
+  kt([['Costos asumidos por el cliente'], ['Costos estimados anuales de O&M', money(D.s8.omAnual).replace('$ ', '$')], ['Costos estimados  de O&M en 5 años', money(D.s8.om5).replace('$ ', '$')]], 0.15);
+  kt([['Ahorros esperados con la planta solar'], ['Ahorros anuales estimados', money(D.s8.ahorroAnual)], ['Ahorros estimados en 10 años', money(D.s8.ahorro10)], ['Tiempo de retorno de la inversión', (D.s8.retorno != null ? D.s8.retorno.toFixed(1).replace('.', ',') : '') + ' años']], 1.1);
+  s.addText('FLUJO ACUMULADO', { x: 9.0, y: 2.35, w: 4, h: 0.3, fontFace: FB, fontSize: 11, bold: true, color: '7F7F7F', charSpacing: 3, align: 'center', margin: 0 });
+  s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.s8.anios, values: D.s8.acum }], { x: 8.4, y: 2.6, w: 4.8, h: 2.75, chartColors: [C.green], barGapWidthPct: 60, showValue: true, dataLabelFontSize: 6, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 7, catAxisLabelFontSize: 7, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
+  const vb = (t, b, a = 'right') => ({ text: t, options: { bold: !!b, align: a, fill: b ? { color: C.lime } : undefined } });
+  const vRows = [[vb('Valores Corrientes', 1, 'center'), vb('5 años', 1, 'center'), vb('20 años', 1, 'center')],
+    [vb('Situación Actual', 0, 'center'), vb(money(D.s8.vc.actual[0])), vb(money(D.s8.vc.actual[1]))],
+    [vb('Costo ESF', 0, 'center'), vb(money(D.s8.vc.esf[0])), vb(money(D.s8.vc.esf[1]))],
+    [vb('Ahorro', 0, 'center'), vb(money(D.s8.vc.ahorro[0])), vb(money(D.s8.vc.ahorro[1]))],
+    [vb('% ahorro', 0, 'center'), vb(pct(D.s8.vc.pct[0])), vb(pct(D.s8.vc.pct[1]))]];
+  s.addTable(vRows, { x: 1.0, y: 3.35, w: 5.2, colW: [1.8, 1.7, 1.7], fontFace: FB, fontSize: 10, color: C.ink, rowH: 0.26, margin: [0, 0.08, 0, 0.08], valign: 'middle' });
+  s.addText('*Ahorro sin descontar beneficios tributarios', { x: 1.0, y: 4.85, w: 5, h: 0.3, fontFace: FB, fontSize: 10, color: C.ink, margin: 0 });
+  kt([['Financiamiento'], ['Cuota fija', money(Math.round((D.s8.cuota || 0) / 1000) * 1000)], ['Condiciones', D.s8.condiciones]], 5.5);
+  img(s, 'icon', 0.6, 6.4, 0.5, 0.5);
+
+  // 9 · Beneficios tributarios
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0.35, y: 0, w: 2.95, h: 2.0, fill: { color: C.navy } });
+  s.addShape('wave', { x: 0.35, y: 1.8, w: 2.95, h: 0.55, fill: { color: C.navy } });
+  s.addText('Beneficios\nTributarios', { x: 0.35, y: 0.2, w: 2.95, h: 1.7, fontFace: FB, fontSize: 21, bold: true, color: C.white, align: 'center', valign: 'middle', margin: 0 });
+  img(s, 'icon', 12.35, 0.3, 0.5, 0.5);
+  const ben = [['Exclusión del IVA', D.s9.iva, C.deep, C.white, 'D9D9D9'], ['Descontar de la declaración de renta hasta 50% de la inversión', D.s9.renta, C.green, C.white, 'C55A11'], ['Depreciación acelerada del activo', D.s9.dep, C.mint, C.white, 'C55A11']];
+  ben.forEach(([t, v, bg, fg, ln], i) => {
+    const y = 1.0 + i * 1.75;
+    s.addShape('rect', { x: 3.5, y: y + 0.55, w: 9.15, h: 0.9, fill: { color: C.white }, line: { color: ln, width: 0.75 } });
+    s.addShape('roundRect', { x: 3.9, y, w: 5.25, h: 1.05, fill: { color: bg }, rectRadius: 0.12 });
+    s.addText([{ text: t, options: { breakLine: true } }, { text: `($ ${fmt(v)})`, options: { fontSize: i === 0 ? 13 : 16 } }], { x: 4.05, y, w: 5.0, h: 1.05, fontFace: FB, fontSize: 18, color: fg, valign: 'middle', margin: 0 });
+  });
+  s.addText('Costo trámite ante la UPME para obtener certificado tributario\n\n(' + (D.s9.upme || '') + ')', { x: 0.8, y: 4.4, w: 2.4, h: 1.7, fontFace: FB, fontSize: 12, color: C.ink, margin: 0, valign: 'top' });
+
+  // 10 · Casos de éxito
+  s = pptx.addSlide(); s.background = { color: C.white };
+  title(s, 'Casos de éxito', { x: 0.4, y: 0.2, fontSize: 26, charSpacing: 6, color: C.deep });
+  img(s, 'logo_green', 10.9, 0.3, 1.95, 0.45);
+  s.addText([{ text: 'CLIENTE: CENTRO COMERCIAL POBLADO PLAZA (PLANTA 196.000 Wp)', options: { bold: true, breakLine: true } }, { text: 'ETAPA: INSTALADO Y EN PROCESO DE TRAMITE ANTE EL OPERADOR DE RED', options: { breakLine: true } }, { text: '(DESPUES DEL TRAMITE PROYECTAMOS FACTURAS CERCANAS A $0)' }], { x: 0.55, y: 0.95, w: 11, h: 0.9, fontFace: FB, fontSize: 12, color: C.ink, margin: 0 });
+  ['ANTES', 'DESPUES'].forEach((t, i) => {
+    const x = i ? 7.0 : 0.6;
+    s.addShape('rect', { x: x - 0.15, y: 2.05, w: 1.25, h: 0.5, fill: { color: C.green } });
+    s.addText(t, { x: x - 0.15, y: 2.05, w: 1.25, h: 0.5, fontFace: FB, fontSize: 12, color: C.white, align: 'center', valign: 'middle', margin: 0 });
+    img(s, i ? 'despues' : 'antes', x + 0.9, 2.1, 5.3, 4.9);
+  });
+
+  // 11 · Casos de éxito (cobro)
+  s = pptx.addSlide(); s.background = { color: C.white };
+  title(s, 'Casos de éxito', { x: 0.4, y: 0.2, fontSize: 26, charSpacing: 6, color: C.deep });
+  img(s, 'logo_green', 10.1, 0.3, 2.6, 0.55);
+  s.addText('ASI SE VE EL COBRO EN EL SERVICIO DE FACTURA (después de legalizar el trámite ante el OR)', { x: 0.5, y: 1.05, w: 12, h: 0.4, fontFace: FB, fontSize: 12, bold: true, color: C.ink, margin: 0 });
+  img(s, 'caso2a', 0.4, 1.65, 6.0, 5.5);
+  img(s, 'caso2b', 6.8, 1.65, 6.0, 5.5);
+
+  // 12 · Consideraciones
+  s = pptx.addSlide(); s.background = { color: C.white };
+  title(s, 'Consideraciones', { x: 0.45, y: 0.15, fontSize: 26, charSpacing: 6, color: C.deep });
+  img(s, 'logo_green', 10.9, 0.3, 1.95, 0.45);
+  s.addShape('rect', { x: 0, y: 7.2, w: W, h: 0.3, fill: { color: C.green } });
+  s.addText(CONSIDERACIONES.map(t => ({ text: t, options: { bullet: true } })), { x: 0.6, y: 0.95, w: 12.1, h: 6.1, fontFace: FB, fontSize: 11, color: C.ink, margin: 0, paraSpaceAfter: 5, valign: 'top' });
+
+  // 13 · ¿Por qué SALVA?
+  s = pptx.addSlide(); s.background = { color: C.grey };
+  img(s, 'logo_green', 0.3, 0.25, 1.9, 0.4);
+  s.addText('¿Por qué contratar con\nSALVA?', { x: 0.5, y: 0.9, w: 12.3, h: 2.2, fontFace: FT, fontSize: 48, bold: true, color: '000000', align: 'center', valign: 'middle', charSpacing: 3, margin: 0 });
+  s.addShape('rect', { x: 0, y: 3.9, w: W, h: H - 3.9, fill: { color: C.green } });
+  s.addText('Realizamos una gestión integral a nuestros clientes, guiándolos en acciones claves que le permitan obtener grandes ahorros  y acompañandolos en al mundo del cambio energetico.', { x: 0.3, y: 4.15, w: 5.3, h: 3.1, fontFace: FB, fontSize: 18, color: 'D9D9D9', align: 'center', valign: 'middle', margin: 0 });
+  img(s, 'p13b', 6.0, 4.3, 6.8, 3.1);
+
+  // 14 · Cierre
+  s = pptx.addSlide(); s.background = { color: C.green };
+  img(s, 'p14', 0, 0, 4.94, H);
+  s.addShape('line', { x: 5.3, y: 0, w: 0, h: H, line: { color: C.mint, width: 0.75, dashType: 'dash' } });
+  s.addText('“Somos tu aliado\nEnergético”', { x: 5.7, y: 2.4, w: 7, h: 1.6, fontFace: FT, fontSize: 32, bold: true, color: C.white, margin: 0 });
+  img(s, 'logo_light', 10.9, 6.5, 1.95, 0.45);
+
+  return pptx;
+}
+
+const CONSIDERACIONES = [
+  'La estructura de cubierta deberá contar una reserva de carga muerta suficiente para la instalación de módulos solares',
+  'Para evitar perforar la cubierta y problemas futuros de impermeabilización de la misma, la cubierta deberá contar con elementos de fijación para el anclaje de los paneles',
+  'El cliente deberá entregar el área destinada para la instalación del SSF libre de obstáculos y obstrucciones, limpia y con el sistema de impermeabilización y desagüe finalizado y probado y con los elementos de fijación instalados de acuerdo con el punto anterior.',
+  'Obras civiles no son asumidas por SALVA ENERGY. No incluye sobrestructura ni dados en concreto.',
+  'Las cubiertas donde se instalarán los paneles deberán contar con accesos, líneas de vida y puntos de anclaje para un trabajo en alturas seguro.',
+  'El cliente deberá suministrar el punto de conexión a internet Ethernet para el monitoreo del sistema fotovoltaico',
+  'La cubierta debe disponer de un Sistema de Protección contra Rayos de acuerdo con lo dispuesto en el Artículo 16 del Reglamento Técnico de Instalaciones Eléctricas – RETIE (Res. 90708 de agosto 30 de 2013 con sus ajustes),',
+  'La cubierta/techo/área donde se instalarán los módulos del sistema solar fotovoltaico debe contar con un punto hidráulico por cada cubierta cercano al sistema para realizar la limpieza de esta con agua',
+  'El cliente deberá proporcionar un lugar seguro para la ubicación de los inversores',
+  'Para poder obtener los ahorros por medio de la exportación de energía, es necesario la aprobación del operador de red para que pueda iniciar la exportación.',
+  'Planta solar on-grid (con inversor hibrido compatible con baterías), sin embargo la planta operara siempre y cuando se encuentre en sincronismo con la red eléctrica. En caso de falla de la red eléctrica, no entrega energía porque no tiene baterías.',
+  'No se encuentran incluidos trabajos de independización de la medida de zonas comunes, en caso de requerirse',
+];
+
+if (typeof module !== 'undefined') module.exports = { SHEETS, sheetNamesToRead, extract, build, fmt, money };

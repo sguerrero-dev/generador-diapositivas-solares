@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generador de diapositivas solares</title>
+<meta name="claude:search" content="Herramienta que lee un Excel de análisis económico de un sistema solar fotovoltaico y arma la presentación de análisis conceptual. Se sube el Excel, se revisan los valores leídos, se carga la foto del área, se retocan textos y tablas directamente sobre las 14 diapositivas y se descarga en PDF o en PowerPoint editable. Página verde y blanca con pasos numerados, parecida a un formulario de cotización.">
+<style>
+/* VOICE: calma de oficina técnica, pasos claros, sin adornos
+   IDEA: una hoja de cotización que se llena sola al soltar el Excel
+   PICTURE: la tira de 14 diapositivas que se encienden a medida que se llenan
+   COLOUR and TYPE: verde Salva #31674A, lima #E4EAA9, navy #15172C; Montserrat + Inter
+   LAYOUT: una columna de pasos; la tira de diapositivas arriba */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1712);--ink:light-dark(#15172c,#e8efe9);--mut:light-dark(#5b6670,#9aa9a0);--g:#31674A;--g2:light-dark(#31674A,#7fbf98);--lime:#E4EAA9;--line:light-dark(#dfe5e1,#26352c);--card:light-dark(#f6f8f6,#152019)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Montserrat,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Montserrat:wght@600;700&display=swap">
+</head>
+<body>
+<style>
+header{background:var(--g);color:#fff;padding:clamp(24px,4vw,48px) max(5vw,16px) 28px}
+header h1{font-size:clamp(28px,4.2vw,44px);max-width:20ch}
+header p{margin:10px 0 0;max-width:62ch;color:#e4eae0}
+.strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:24px;max-width:1240px}
+.sl{aspect-ratio:16/9;border-radius:4px;background:#ffffff1f;border:1px solid #ffffff33;position:relative;font-size:11px;color:#ffffffb0;padding:5px 6px;overflow:hidden;transition:background .4s}
+.sl b{display:block;font:600 12px Montserrat,sans-serif;color:#fff}
+.sl.ok{background:var(--lime);color:#31674A;border-color:var(--lime)}.sl.ok b{color:#15172c}
+.sl.man{background:#fff;color:#a05a00;border-color:#fff}
+@media(max-width:700px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}.sl{font-size:10px}}
+</style>
+<header>
+  <h1>Del Excel al análisis conceptual en PowerPoint</h1>
+  <p>Sube el Excel de análisis económico (con la estructura de siempre), revisa lo que se leyó, carga la foto del área, retoca las diapositivas aquí mismo y descárgalas en PDF o en PowerPoint editable.</p>
+  <div class="strip" id="strip"></div>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:clamp(24px,3vw,40px) max(5vw,16px) 64px;display:grid;gap:28px}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
+.num{width:40px;height:40px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font:700 17px Montserrat,sans-serif}
+.step.off .num{background:var(--line);color:var(--mut)}
+.step h2{font-size:21px;margin:6px 0 10px}
+.hint{color:var(--mut);font-size:14px;margin:0 0 10px}
+.drop{display:block;position:relative;border:2px dashed var(--g2);border-radius:10px;padding:26px;text-align:center;background:var(--card);cursor:pointer}
+.drop.over{background:color-mix(in srgb,var(--lime) 40%,transparent)}
+.drop strong{display:block;font-size:17px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+label.f span.src{font-size:12px}
+input.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+input.t:focus,.btn:focus-visible,.drop:focus-visible{outline:3px solid #9fc46a;outline-offset:2px}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0 0 12px}
+legend{font:600 14px Montserrat,sans-serif;padding:0 6px;color:var(--g2)}
+.btn{font:600 16px Inter,sans-serif;background:var(--g);color:#fff;border:0;border-radius:8px;padding:12px 22px;min-height:48px;cursor:pointer}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.sec{background:transparent;color:var(--g2);border:1px solid var(--g2)}
+.msg{font-size:15px;margin:10px 0 0}.msg.err{color:#b3261e}.msg.ok{color:var(--g2)}
+.photo{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.photo img{max-height:150px;max-width:260px;border-radius:6px;border:1px solid var(--line)}
+.arr{font-size:13px;color:var(--mut);margin:6px 0 0}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+#deck{display:grid;gap:18px}
+.slidewrap{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;box-shadow:0 1px 0 var(--line),0 6px 18px #0000001f;background:#fff}
+.slidewrap .slide{position:absolute;left:0;top:0;transform-origin:0 0}
+.slidewrap::after{content:attr(data-n);position:absolute;right:8px;bottom:6px;font:600 12px Inter,sans-serif;color:#0008;background:#fff9;padding:1px 6px;border-radius:4px;pointer-events:none}
+.ed{outline:none;cursor:text}.ed:hover{box-shadow:0 0 0 1px #9fc46a99}.ed:focus{box-shadow:0 0 0 2px #9fc46a;background:#fffbe680}
+td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
+#shot{position:fixed;left:-20000px;top:0}
+#shot .ed{box-shadow:none!important;background:none}
+</style>
+<main>
+  <section class="step" id="st1">
+    <div class="num">1</div>
+    <div>
+      <h2>Sube el Excel</h2>
+      <p class="hint">Se leen las hojas Datos2, Área, Cálculos, Liquidación, SIGO, Capital propio, A O&amp;M, Resumen, Capex completo y Prestamo 5 años. El archivo no sale de tu navegador.</p>
+      <label class="drop" id="drop" tabindex="0">
+        <strong id="dropT">Suelta aquí el .xlsx o haz clic para elegirlo</strong>
+        <span class="hint" id="dropS">Ejemplo: Análisis_economico_Casa_Doral.xlsx</span>
+        <input type="file" id="fx" accept=".xlsx,.xlsm">
+      </label>
+      <p class="msg" id="m1"></p>
+    </div>
+  </section>
+
+  <section class="step off" id="st2">
+    <div class="num">2</div>
+    <div>
+      <h2>Portada y foto del área</h2>
+      <div class="grid">
+        <label class="f">Tipo de sistema<input class="t" id="sistema" value="Sistema solar"></label>
+        <label class="f">Cliente<input class="t" id="cliente" placeholder="Residencial Sr Edgar"></label>
+        <label class="f">Ubicación<input class="t" id="ubicacion" placeholder="Cond. Doral Cartagena"></label>
+      </div>
+      <p class="hint" style="margin-top:14px">Foto de la diapositiva de Requerimientos (medición del área). Si no la cargas, queda un recuadro para pegarla después en PowerPoint.</p>
+      <div class="photo">
+        <label class="btn sec" tabindex="0">Elegir foto<input type="file" id="fimg" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+        <img id="prev" alt="" hidden>
+        <button class="btn sec" id="quitar" hidden>Quitar foto</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="step off" id="st3">
+    <div class="num">3</div>
+    <div>
+      <h2>Revisa los valores leídos</h2>
+      <p class="hint">Cada campo muestra la celda de donde salió. Puedes corregirlo aquí antes de generar; las tablas y gráficas se toman tal cual del Excel.</p>
+      <div id="rev"><p class="hint">Aparecerán aquí cuando subas el Excel.</p></div>
+    </div>
+  </section>
+
+  <section class="step off" id="st4">
+    <div class="num">4</div>
+    <div>
+      <h2>Retoca las diapositivas</h2>
+      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso borra los retoques hechos a mano). Los retoques de aquí van al PDF; el PowerPoint sale con los datos del paso 3 y se edita en PowerPoint.</p>
+      <div class="bar">
+        <button class="btn sec" id="refresh" disabled>Actualizar con los datos</button>
+        <button class="btn" id="pdf" disabled>Descargar PDF</button>
+        <button class="btn sec" id="gen" disabled>Descargar PowerPoint (.pptx)</button>
+      </div>
+      <p class="msg" id="m4"></p>
+      <div id="deck"><p class="hint">La vista previa aparece cuando subas el Excel.</p></div>
+    </div>
+  </section>
+  <div id="shot" aria-hidden="true"></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+<script src="assets.js"></script>
+<script src="core.js"></script>
+<script src="deckhtml.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const SLIDES = [['Portada', 'fijo'], ['Título', 'portada'], ['Energía tradicional', 'Datos2'], ['Requerimientos', 'Área + foto'], ['Tamaño del sistema', 'Cálculos · Liquidación'], ['Factura', 'Resumen'], ['Valor planta', 'SIGO'], ['Indicadores', 'Capital propio'], ['Beneficios', 'Capex completo'], ['Casos de éxito', 'fijo'], ['Casos de éxito', 'fijo'], ['Consideraciones', 'fijo'], ['¿Por qué SALVA?', 'fijo'], ['Cierre', 'fijo']];
+let D = null, foto = null, fileBase = 'Analisis conceptual';
+
+function strip() {
+  $('strip').innerHTML = SLIDES.map((s, i) => {
+    let c = 'sl';
+    if (s[1] === 'fijo') c += ' ok';
+    else if (D) c += (i === 3 && !foto) ? ' man' : ' ok';
+    if (i === 1 && !($('cliente').value.trim())) c = D ? 'sl man' : 'sl';
+    return `<div class="${c}"><b>${i + 1}</b>${s[0]}<br>${s[1]}</div>`;
+  }).join('');
+}
+strip();
+
+// Campos editables: [ruta, etiqueta, celda, tipo]
+const FIELDS = [
+  ['Diapositiva 3 · Situación energía tradicional', [['s3.costoAnual', 'Costo energía último año ($)', 'Datos2 · suma N7:Y7 × 1000', 'n']]],
+  ['Diapositiva 4 · Requerimientos', [['s4.areaDisp', 'Área disponible (m²)', 'Área · B3 (texto)', 'n'], ['s4.areaReq', 'Área requerida (m²)', 'Cálculos · C47', 'n']]],
+  ['Diapositiva 5 · Tamaño del sistema', [['s5.np', 'Número de paneles', 'Cálculos · D2', 'n'], ['s5.pm', 'Potencia máxima del panel (W)', 'Cálculos · H3', 'n'], ['s5.inversor', 'Inversor', 'Capex completo · B9:F16', 't'], ['s5.potencia', 'Potencia (Wp)', 'Cálculos · D8', 'n'], ['s5.produccion', 'Promedio producción (kWh-mes)', 'Liquidación · D2', 'n'], ['s5.consumo', 'Promedio consumo red (kWh-mes)', 'Liquidación · D3', 'n'], ['s5.importada', 'Energía importada (kWh-mes)', 'Liquidación · F37', 'n'], ['s5.excedentes', 'Excedentes (kWh-mes)', 'Liquidación · F32', 'n'], ['s5.autoconsumo', 'Autoconsumo (kWh-mes)', 'Liquidación · F38', 'n']]],
+  ['Diapositiva 8 · Indicadores económicos', [['s8.omAnual', 'Costos anuales de O&M ($)', 'A O&M · fila 3, primer año completo', 'n'], ['s8.om5', 'Costos de O&M en 5 años ($)', 'A O&M · fila 3, 5 años', 'n'], ['s8.ahorroAnual', 'Ahorros anuales estimados ($)', 'Capital propio · fila 50, 1er año positivo', 'n'], ['s8.ahorro10', 'Ahorros estimados en 10 años ($)', 'Capital propio · fila 50, 10 años', 'n'], ['s8.retorno', 'Tiempo de retorno (años)', 'Capital propio · B61', 'd'], ['s8.cuota', 'Cuota fija financiamiento ($)', 'Prestamo 5 años · L7', 'n'], ['s8.condiciones', 'Condiciones', 'Prestamo 5 años · D5, D6', 't']]],
+  ['Diapositiva 9 · Beneficios tributarios', [['s9.iva', 'Exclusión del IVA ($)', 'Capex completo · P174', 'n'], ['s9.renta', 'Descuento en renta, 50% ($)', 'Capex completo · P175', 'n'], ['s9.dep', 'Depreciación acelerada ($)', 'Capex completo · P176', 'n'], ['s9.upme', 'Costo trámite UPME', 'texto fijo', 't']]],
+];
+const get = p => p.split('.').reduce((o, k) => o && o[k], D);
+const set = (p, val) => { const k = p.split('.'); k.slice(0, -1).reduce((o, x) => o[x], D)[k.at(-1)] = val; };
+const show = (v, t) => v == null ? '' : t === 'n' ? fmt(v) : t === 'd' ? String(Math.round(v * 10) / 10).replace('.', ',') : String(v);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function review() {
+  const arrs = `Tablas y gráficas leídas: ${D.s3.meses.length} meses de costo de energía, ${D.s5.horaConsumo.length} horas de funcionamiento, ${D.s6.meses.length} meses de factura, ${D.s7.detalle.length} filas de detalle y ${D.s7.flujo.length} de flujo de caja (SIGO), ${D.s8.anios.length} años de flujo acumulado.`;
+  $('rev').innerHTML = FIELDS.map(([g, fs]) => `<fieldset><legend>${esc(g)}</legend><div class="grid">${fs.map(([p, l, src, t]) =>
+    `<label class="f">${esc(l)}<input class="t" data-p="${p}" data-t="${t}" ${t === 't' ? '' : 'inputmode="decimal"'} value="${esc(show(get(p), t))}"><span class="src">${esc(src)}</span></label>`).join('')}</div></fieldset>`).join('') + `<p class="arr">${esc(arrs)}</p>`;
+  $('rev').querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
+    const t = inp.dataset.t; let v = inp.value.trim();
+    if (t === 'n') v = parseFloat(v.replace(/[^\d,-]/g, '').replace(',', '.')); else if (t === 'd') v = parseFloat(v.replace(',', '.')); if (t !== 't' && !isFinite(v)) v = null;
+    set(inp.dataset.p, v);
+  }));
+}
+
+async function loadFile(f) {
+  $('m1').className = 'msg'; $('m1').textContent = 'Leyendo ' + f.name + '…';
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    const names = XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames;
+    const wb = XLSX.read(buf, { type: 'array', sheets: sheetNamesToRead(names), cellFormula: false, cellHTML: false, cellText: false, cellDates: false });
+    D = extract(wb);
+    fileBase = f.name.replace(/\.[^.]+$/, '').replace(/^An[aá]lisis[_ ]econ[oó]mico[_ ]?/i, '').replace(/_/g, ' ').trim() || 'proyecto';
+    $('dropT').textContent = f.name; $('dropS').textContent = 'Clic para cambiar de archivo';
+    if (D.missing.length) { $('m1').className = 'msg err'; $('m1').textContent = 'Faltan hojas: ' + D.missing.join(', ') + '. Esas diapositivas saldrán vacías.'; }
+    else { $('m1').className = 'msg ok'; $('m1').textContent = 'Listo: se leyeron las 10 hojas.'; }
+    ['st2', 'st3', 'st4'].forEach(id => $(id).classList.remove('off'));
+    ['gen', 'pdf', 'refresh'].forEach(id => $(id).disabled = false); review(); strip(); preview();
+  } catch (e) {
+    $('m1').className = 'msg err'; $('m1').textContent = 'No pude leer ese archivo como Excel (' + (e.message || e) + ').';
+  }
+}
+$('fx').addEventListener('change', e => e.target.files[0] && loadFile(e.target.files[0]));
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fx').click(); } });
+['cliente', 'ubicacion'].forEach(id => $(id).addEventListener('input', strip));
+
+$('fimg').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { const im = new Image(); im.onload = () => { foto = { data: r.result, w: im.naturalWidth, h: im.naturalHeight }; $('prev').src = r.result; $('prev').hidden = false; $('quitar').hidden = false; strip(); preview(); }; im.src = r.result; };
+  r.readAsDataURL(f);
+});
+$('quitar').addEventListener('click', () => { foto = null; $('prev').hidden = true; $('quitar').hidden = true; $('fimg').value = ''; strip(); preview(); });
+
+
+const opts = () => ({ sistema: $('sistema').value.trim(), cliente: $('cliente').value.trim(), ubicacion: $('ubicacion').value.trim(), foto });
+function fit() { document.querySelectorAll('#deck .slidewrap').forEach(w => { w.firstChild.style.transform = `scale(${w.clientWidth / 1280})`; }); }
+const ro = new ResizeObserver(fit);
+let touched = false;
+function preview() {
+  if (!D) return;
+  const deck = $('deck'); deck.innerHTML = '';
+  build(D, Object.assign(opts(), { deck: new HtmlDeck(deck) }));
+  deck.querySelectorAll('.slidewrap').forEach((w, i) => { w.dataset.n = (i + 1) + ' / 14'; ro.observe(w); });
+  touched = false; fit();
+}
+$('deck').addEventListener('input', () => { touched = true; });
+$('refresh').addEventListener('click', () => { preview(); $('m4').className = 'msg'; $('m4').textContent = 'Vista previa actualizada con los datos del paso 3.'; });
+['sistema', 'cliente', 'ubicacion'].forEach(id => $(id).addEventListener('change', () => { if (!touched) preview(); }));
+
+async function save(name, data) {
+  if (downloads) return downloads.save({ filename: name, data });
+  if (window.self === window.top) { // fuera de claude.ai (p. ej. GitHub Pages): descarga normal
+    const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); return;
+  }
+  throw { code: 'unavailable' };
+}
+function errMsg(e) {
+  const c = e && e.code;
+  return c === 'declined' ? 'Descarga cancelada.' : c === 'rate_limited' ? 'Ya hay una descarga pendiente; espera un momento y vuelve a intentar.'
+    : c === 'unavailable' || c === 'host_unavailable' ? 'Esta vista no permite descargar archivos. Abre la página en claude.ai desde un navegador de computador.'
+    : 'No se pudo generar o guardar el archivo (' + (c || (e && e.message) || e) + ').';
+}
+const baseName = () => 'Analisis conceptual ' + ($('cliente').value.trim() || fileBase).replace(/[^\p{L}\p{N} ._-]/gu, '');
+
+$('pdf').addEventListener('click', async () => {
+  const btn = $('pdf'); btn.disabled = true; const m = $('m4'); m.className = 'msg';
+  const shot = $('shot');
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [1280, 720], hotfixes: ['px_scaling'], compress: true });
+    const slides = [...document.querySelectorAll('#deck .slide')];
+    for (let i = 0; i < slides.length; i++) {
+      m.textContent = `Preparando PDF: diapositiva ${i + 1} de ${slides.length}…`;
+      shot.innerHTML = ''; const c = slides[i].cloneNode(true); c.style.transform = 'none'; shot.appendChild(c);
+      await Promise.all([...c.querySelectorAll('svg')].map(sv => new Promise(res => {
+        const vb = sv.viewBox.baseVal;
+        const cl = sv.cloneNode(true); cl.removeAttribute('style'); cl.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); cl.setAttribute('width', vb.width); cl.setAttribute('height', vb.height); cl.setAttribute('overflow', 'visible');
+        const src = new Image();
+        src.onload = () => {
+          const k = document.createElement('canvas'); k.width = vb.width * 2; k.height = vb.height * 2; k.getContext('2d').drawImage(src, 0, 0, k.width, k.height);
+          const out = new Image(); out.style.cssText = sv.getAttribute('style'); out.onload = out.onerror = res; out.src = k.toDataURL('image/png'); sv.replaceWith(out);
+        };
+        src.onerror = () => res();
+        src.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(cl));
+      })));
+      const cv = await html2canvas(c, { scale: 2, backgroundColor: '#ffffff', logging: false, width: 1280, height: 720, windowWidth: 1280 });
+      if (i) doc.addPage([1280, 720], 'landscape');
+      doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 1280, 720);
+    }
+    shot.innerHTML = '';
+    m.textContent = 'Guardando…';
+    const name = baseName() + '.pdf';
+    await save(name, doc.output('blob'));
+    m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;
+  } catch (e) { shot.innerHTML = ''; m.className = 'msg err'; m.textContent = errMsg(e); }
+  finally { btn.disabled = false; }
+});
+
+let downloads = null;
+if (window.claude && claude.use) claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+
+$('gen').addEventListener('click', async () => {
+  if (!D) return;
+  const btn = $('gen'); btn.disabled = true; const m = $('m4'); m.className = 'msg'; m.textContent = 'Armando el PowerPoint…';
+  try {
+    const blob = await build(D, opts()).write({ outputType: 'blob' });
+    const name = baseName() + '.pptx';
+    await save(name, blob);
+    m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;
+  } catch (e) { m.className = 'msg err'; m.textContent = errMsg(e); }
+  finally { btn.disabled = false; }
+});
+}
+</script>
+</body>
+</html>

@@ -1,1 +1,36 @@
-# generador-diapositivas-solares
+# Generador de diapositivas solares (Salva Energy)
+
+Página web que lee el Excel de análisis económico de un sistema solar fotovoltaico y arma la presentación de análisis conceptual (14 diapositivas).
+
+- Paso 1: subir el Excel (.xlsx) con la estructura de siempre.
+- Paso 2: escribir cliente y ubicación de la portada y cargar la foto del área.
+- Paso 3: revisar los valores leídos (cada campo indica su celda de origen).
+- Paso 4: retocar textos y tablas sobre las diapositivas y descargar en PDF o en PowerPoint editable.
+
+Todo corre en el navegador; el Excel no se envía a ningún servidor.
+
+## Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `index.html` | La página y su lógica |
+| `core.js` | Lectura del Excel (`extract`) y armado de las diapositivas (`build`) |
+| `deckhtml.js` | Dibuja las mismas diapositivas en HTML editable para la vista previa y el PDF |
+| `assets.js` | Logos y fotos fijas, en base64 (se sube aparte por su tamaño) |
+| Librerías (desde cdnjs) | SheetJS 0.18.5, PptxGenJS 3.12.0, jsPDF 2.5.1, html2canvas 1.4.1 |
+
+## Celdas que se leen
+
+| Diapositiva | Hoja | Celdas |
+|---|---|---|
+| 3 · Energía tradicional | Datos2 | N5:Z5 meses, N7:Z7 costo, N6:Z6 consumo |
+| 4 · Requerimientos | Área / Cálculos | Área B3 (texto), Cálculos C47 |
+| 5 · Tamaño del sistema | Cálculos / Liquidación / Capex completo | D2, H3, D8; D2, D3, D6:E29, F32, F37, F38; B9:F16 |
+| 6 · Factura | Resumen | E12:Q17 (fila 14 desde F) |
+| 7 · Valor de la planta | SIGO | A4:E12, C17:F20 |
+| 8 · Indicadores | Capital propio / A O&M / Prestamo 5 años | G49:Z52, B61, B64:D67; fila 3; L7, D5, D6 |
+| 9 · Beneficios tributarios | Capex completo | P174, P175, P176 |
+
+## Uso fuera de claude.ai
+
+Dentro de claude.ai la descarga usa la capacidad `downloads` de los artefactos. Fuera de claude.ai (por ejemplo en GitHub Pages) la página descarga los archivos de forma normal, así que basta con publicar esta carpeta tal cual.
