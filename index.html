@@ -94,8 +94,8 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
       <h2>Portada y foto del área</h2>
       <div class="grid">
         <label class="f">Tipo de sistema<input class="t" id="sistema" value="Sistema solar"></label>
-        <label class="f">Cliente<input class="t" id="cliente" placeholder="Residencial Sr Edgar"></label>
-        <label class="f">Ubicación<input class="t" id="ubicacion" placeholder="Cond. Doral Cartagena"></label>
+        <label class="f">Cliente<input class="t" id="cliente" placeholder="Nombre del cliente"></label>
+        <label class="f">Ubicación<input class="t" id="ubicacion" placeholder="Conjunto o barrio, ciudad"></label>
       </div>
       <p class="hint" style="margin-top:14px">Foto de la diapositiva de Requerimientos (medición del área). Si no la cargas, queda un recuadro para pegarla después en PowerPoint.</p>
       <div class="photo">
@@ -189,6 +189,7 @@ async function loadFile(f) {
     D = extract(wb);
     fileBase = f.name.replace(/\.[^.]+$/, '').replace(/^An[aá]lisis[_ ]econ[oó]mico[_ ]?/i, '').replace(/_/g, ' ').trim() || 'proyecto';
     $('dropT').textContent = f.name; $('dropS').textContent = 'Clic para cambiar de archivo';
+    if (!$('cliente').value.trim()) $('cliente').value = fileBase; // se toma del nombre del Excel; se puede cambiar
     if (D.missing.length) { $('m1').className = 'msg err'; $('m1').textContent = 'Faltan hojas: ' + D.missing.join(', ') + '. Esas diapositivas saldrán vacías.'; }
     else { $('m1').className = 'msg ok'; $('m1').textContent = 'Listo: se leyeron las 10 hojas.'; }
     ['st2', 'st3', 'st4'].forEach(id => $(id).classList.remove('off'));
