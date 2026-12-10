@@ -17,7 +17,7 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 | `core.js` | Lectura del Excel (`extract`) y armado de las diapositivas (`build`) |
 | `deckhtml.js` | Dibuja las mismas diapositivas en HTML editable para la vista previa y el PDF |
 | `assets.js` | Logos y fotos fijas, en base64 (se sube aparte por su tamaño) |
-| Librerías (desde cdnjs) | SheetJS 0.18.5, PptxGenJS 3.12.0, jsPDF 2.5.1, html2canvas 1.4.1 |
+| Librerías (desde cdnjs y jsDelivr) | SheetJS 0.18.5, PptxGenJS 3.12.0, jsPDF 2.5.1, html2canvas 1.4.1 |
 
 ## Celdas que se leen
 
