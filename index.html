@@ -63,6 +63,7 @@ legend{font:600 14px Montserrat,sans-serif;padding:0 6px;color:var(--g2)}
 .photo{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
 .photo img{max-height:150px;max-width:260px;border-radius:6px;border:1px solid var(--line)}
 .arr{font-size:13px;color:var(--mut);margin:6px 0 0}
+.checks{display:flex;flex-wrap:wrap;gap:10px 22px}.checks label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}.checks input{width:20px;height:20px;accent-color:#31674A}
 .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 #deck{display:grid;gap:18px}
 .slidewrap{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;box-shadow:0 1px 0 var(--line),0 6px 18px #0000001f;background:#fff}
@@ -82,7 +83,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
     <div class="num">1</div>
     <div>
       <h2>Sube el Excel</h2>
-      <p class="hint">Se leen las hojas Datos2, Área, Cálculos, Liquidación, SIGO, Capital propio, A O&amp;M, Resumen, Capex completo y Prestamo 5 años. El archivo no sale de tu navegador.</p>
+      <p class="hint">Se leen las hojas Datos2, Área, Cálculos, Liquidación, SIGO, Capital propio, Análisis cliente financiamiento, A O&amp;M, Resumen, Capex completo y Prestamo 5 años. El archivo no sale de tu navegador.</p>
       <label class="drop" id="drop" tabindex="0">
         <strong id="dropT">Suelta aquí el .xlsx o haz clic para elegirlo</strong>
         <span class="hint" id="dropS">Ejemplo: Análisis_economico_Casa_Doral.xlsx</span>
@@ -106,6 +107,22 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
         <label class="btn sec" tabindex="0">Elegir foto<input type="file" id="fimg" accept="image/png,image/jpeg,image/webp,image/gif"></label>
         <img id="prev" alt="" hidden>
         <button class="btn sec" id="quitar" hidden>Quitar foto</button>
+      </div>
+      <p class="hint" style="margin-top:18px">Disponibilidad en la red: capacidad del transformador y captura del operador de red.</p>
+      <div class="grid">
+        <label class="f">Capacidad del TR (kVA)<input class="t" id="trKva" inputmode="decimal" placeholder="Ej.: 1000"></label>
+      </div>
+      <div class="photo" style="margin-top:10px">
+        <label class="btn sec" tabindex="0">Elegir captura del TR<input type="file" id="fimgTR" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+        <img id="prevTR" alt="" hidden>
+        <button class="btn sec" id="quitarTR" hidden>Quitar captura</button>
+      </div>
+      <p class="hint" style="margin-top:18px">Diapositivas opcionales que se incluyen:</p>
+      <div class="checks">
+        <label><input type="checkbox" id="incTR" checked> Disponibilidad en la red (TR)</label>
+        <label><input type="checkbox" id="incFin" checked> Indicadores con financiamiento</label>
+        <label><input type="checkbox" id="incOM" checked> O&amp;M</label>
+        <label><input type="checkbox" id="incGar" checked> Garantías</label>
       </div>
     </div>
   </section>
@@ -138,24 +155,26 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261211c"></script>
-<script src="core.js?v=20261211c"></script>
-<script src="deckhtml.js?v=20261211c"></script>
+<script src="assets.js?v=20261211d"></script>
+<script src="core.js?v=20261211d"></script>
+<script src="deckhtml.js?v=20261211d"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
-const SLIDES = [['Portada', 'fijo'], ['Título', 'portada'], ['Energía tradicional', 'Datos2'], ['Requerimientos', 'Área + foto'], ['Tamaño del sistema', 'Cálculos · Liquidación'], ['Factura', 'Resumen'], ['Valor planta', 'SIGO'], ['Indicadores', 'Capital propio'], ['Beneficios', 'Capex completo'], ['Casos de éxito', 'fijo'], ['Casos de éxito', 'fijo'], ['Consideraciones', 'fijo'], ['¿Por qué SALVA?', 'fijo'], ['Cierre', 'fijo']];
-let D = null, foto = null, fileBase = 'Analisis conceptual';
+const SLIDES = [['Portada', 'fijo'], ['Título', 'portada'], ['Energía tradicional', 'Datos2'], ['Requerimientos', 'Área + foto', '', 'area'], ['Red: capacidad TR', 'dato + foto', 'tr', 'tr'], ['Tamaño del sistema', 'Cálculos · Liquidación'], ['Factura', 'Resumen'], ['Valor planta', 'SIGO'], ['Indicadores', 'Capital propio'], ['Financiamiento', 'Análisis financ.', 'fin'], ['Beneficios', 'SIGO'], ['O&M', 'fijo', 'om'], ['Garantías', 'fijo', 'gar'], ['Casos de éxito', 'fijo'], ['Casos de éxito', 'fijo'], ['Consideraciones', 'fijo'], ['¿Por qué SALVA?', 'fijo'], ['Cierre', 'fijo']];
+const incl = () => ({ tr: $('incTR').checked, fin: $('incFin').checked, om: $('incOM').checked, gar: $('incGar').checked });
+let D = null, foto = null, fotoTR = null, fileBase = 'Analisis conceptual';
 
 function strip() {
-  $('strip').innerHTML = SLIDES.map((s, i) => {
+  const inc = incl(); let n = 0;
+  $('strip').innerHTML = SLIDES.filter(s => !s[2] || inc[s[2]]).map(s => {
     let c = 'sl';
     if (s[1] === 'fijo') c += ' ok';
-    else if (D) c += (i === 3 && !foto) ? ' man' : ' ok';
-    if (i === 1 && !($('cliente').value.trim())) c = D ? 'sl man' : 'sl';
-    return `<div class="${c}"><b>${i + 1}</b>${s[0]}<br>${s[1]}</div>`;
+    else if (D) c += ((s[3] === 'area' && !foto) || (s[3] === 'tr' && (!fotoTR || !$('trKva').value.trim()))) ? ' man' : ' ok';
+    if (s[0] === 'Título' && !($('cliente').value.trim())) c = D ? 'sl man' : 'sl';
+    return `<div class="${c}"><b>${++n}</b>${s[0]}<br>${s[1]}</div>`;
   }).join('');
 }
 strip();
@@ -165,7 +184,8 @@ const FIELDS = [
   ['Diapositiva 3 · Situación energía tradicional', [['s3.costoAnual', 'Costo energía último año ($)', 'Datos2 · suma N7:Y7 × 1000', 'n']]],
   ['Diapositiva 4 · Requerimientos', [['s4.areaDisp', 'Área disponible (m²)', 'Área · B3 (texto)', 'n'], ['s4.areaReq', 'Área requerida (m²)', 'Cálculos · C47', 'n']]],
   ['Diapositiva 5 · Tamaño del sistema', [['s5.np', 'Número de paneles', 'Cálculos · D2', 'n'], ['s5.pm', 'Potencia máxima del panel (W)', 'Cálculos · H3', 'n'], ['s5.inversor', 'Inversor', 'Capex completo · B9:F16', 't'], ['s5.potencia', 'Potencia (Wp)', 'Cálculos · D8', 'n'], ['s5.produccion', 'Promedio producción (kWh-mes)', 'Liquidación · D2', 'n'], ['s5.consumo', 'Promedio consumo red (kWh-mes)', 'Liquidación · D3', 'n'], ['s5.importada', 'Energía importada (kWh-mes)', 'Liquidación · F37', 'n'], ['s5.excedentes', 'Excedentes (kWh-mes)', 'Liquidación · F32', 'n'], ['s5.autoconsumo', 'Autoconsumo (kWh-mes)', 'Liquidación · F38', 'n']]],
-  ['Diapositiva 8 · Indicadores económicos', [['s8.omAnual', 'Costos anuales de O&M ($)', 'A O&M · fila 3, primer año completo', 'n'], ['s8.om5', 'Costos de O&M en 5 años ($)', 'A O&M · fila 3, 5 años', 'n'], ['s8.ahorroAnual', 'Ahorros anuales estimados ($)', 'Capital propio · fila 50, 1er año positivo', 'n'], ['s8.ahorro10', 'Ahorros estimados en 10 años ($)', 'Capital propio · fila 50, 10 años', 'n'], ['s8.retorno', 'Tiempo de retorno (años)', 'Capital propio · B61', 'd'], ['s8.cuota', 'Cuota fija financiamiento ($)', 'Prestamo 5 años · L7', 'n'], ['s8.condiciones', 'Condiciones', 'Prestamo 5 años · D5, D6', 't']]],
+  ['Diapositiva 8 · Indicadores económicos', [['s8.omAnual', 'Costos anuales de O&M, IVA incluido ($)', 'A O&M · fila O&M, primer año completo × 1,19', 'n'], ['s8.om5', 'Costos de O&M en 5 años, IVA incluido ($)', 'A O&M · fila O&M, 5 años × 1,19', 'n'], ['s8.ahorroAnual', 'Ahorros anuales estimados ($)', 'Capital propio · fila 50, 1er año positivo', 'n'], ['s8.ahorro10', 'Ahorros estimados en 10 años ($)', 'Capital propio · fila 50, 10 años', 'n'], ['s8.retorno', 'Tiempo de retorno (años)', 'Capital propio · B61', 'd'], ]],
+  ['Indicadores con financiamiento', [['fin.ahorro5', 'Ahorros estimados en 5 años ($)', 'Análisis cliente financiamiento · Ahorro 5 años', 'n'], ['s8.cuota', 'Cuota ($)', 'Prestamo 5 años · Pago mensual', 'n'], ['s8.condiciones', 'Condiciones', 'Prestamo 5 años · plazo y tasa', 't']]],
   ['Diapositiva 9 · Beneficios tributarios', [['s9.iva', 'Exclusión del IVA ($)', 'SIGO · IVA (PV IVA incluido − PV antes de IVA)', 'n'], ['s9.renta', 'Descuento en renta, 50% ($)', 'SIGO · total antes de IVA ÷ 2', 'n'], ['s9.dep', 'Depreciación acelerada ($)', 'SIGO · total antes de IVA ÷ 5', 'n'], ['s9.upme', 'Costo trámite UPME', 'texto fijo', 't']]],
 ];
 const get = p => p.split('.').reduce((o, k) => o && o[k], D);
@@ -195,7 +215,7 @@ async function loadFile(f) {
     $('dropT').textContent = f.name; $('dropS').textContent = 'Clic para cambiar de archivo';
     if (!$('cliente').value.trim()) $('cliente').value = fileBase; // se toma del nombre del Excel; se puede cambiar
     if (D.missing.length) { $('m1').className = 'msg err'; $('m1').textContent = 'Faltan hojas: ' + D.missing.join(', ') + '. Esas diapositivas saldrán vacías.'; }
-    else { $('m1').className = 'msg ok'; $('m1').textContent = 'Listo: se leyeron las 10 hojas.'; }
+    else { $('m1').className = 'msg ok'; $('m1').textContent = 'Listo: se leyeron las ' + sheetNamesToRead(names).length + ' hojas.'; }
     ['st2', 'st3', 'st4'].forEach(id => $(id).classList.remove('off'));
     ['gen', 'pdf', 'refresh'].forEach(id => $(id).disabled = false); review(); strip(); preview();
   } catch (e) {
@@ -219,7 +239,13 @@ $('fimg').addEventListener('change', e => {
 $('quitar').addEventListener('click', () => { foto = null; $('prev').hidden = true; $('quitar').hidden = true; $('fimg').value = ''; strip(); preview(); });
 
 
-const opts = () => ({ sistema: $('sistema').value.trim(), cliente: $('cliente').value.trim(), ubicacion: $('ubicacion').value.trim(), foto });
+const opts = () => ({ sistema: $('sistema').value.trim(), cliente: $('cliente').value.trim(), ubicacion: $('ubicacion').value.trim(), foto, fotoTR, trKva: $('trKva').value.trim(), incluir: incl() });
+const loadImg = (input, cb) => { const f = input.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => cb({ data: r.result, w: im.naturalWidth, h: im.naturalHeight }); im.src = r.result; }; r.readAsDataURL(f); };
+$('fimgTR').addEventListener('change', e => loadImg(e.target, o => { fotoTR = o; $('prevTR').src = o.data; $('prevTR').hidden = false; $('quitarTR').hidden = false; strip(); preview(); }));
+$('quitarTR').addEventListener('click', () => { fotoTR = null; $('prevTR').hidden = true; $('quitarTR').hidden = true; $('fimgTR').value = ''; strip(); preview(); });
+['incTR', 'incFin', 'incOM', 'incGar'].forEach(id => $(id).addEventListener('change', () => { strip(); preview(); }));
+$('trKva').addEventListener('input', strip);
+$('trKva').addEventListener('change', () => { if (!touched) preview(); });
 function fit() { document.querySelectorAll('#deck .slidewrap').forEach(w => { w.firstChild.style.transform = `scale(${w.clientWidth / 1280})`; }); }
 const ro = new ResizeObserver(fit);
 let touched = false;
@@ -227,7 +253,7 @@ function preview() {
   if (!D) return;
   const deck = $('deck'); deck.innerHTML = '';
   build(D, Object.assign(opts(), { deck: new HtmlDeck(deck) }));
-  deck.querySelectorAll('.slidewrap').forEach((w, i) => { w.dataset.n = (i + 1) + ' / 14'; ro.observe(w); });
+  const all = deck.querySelectorAll('.slidewrap'); all.forEach((w, i) => { w.dataset.n = (i + 1) + ' / ' + all.length; ro.observe(w); });
   touched = false; fit();
 }
 $('deck').addEventListener('input', () => { touched = true; });

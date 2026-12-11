@@ -127,15 +127,23 @@ function chartSVG(parts, o, W, H) {
   const labels = series[0].d.labels;
   const rot = o.catAxisLabelRotate === -90;
   const legendH = o.showLegend ? 20 : 0;
-  const catH = rot ? 34 : 16;
-  const all = series.flatMap(s => s.d.values);
+  const catH = rot || (o.catAxisLabelRotate == null && labels.length > 14) ? 34 : 16;
+  const sec = s => !!(s.po && s.po.secondaryValAxis);
+  const all = series.filter(s => !sec(s)).flatMap(s => s.d.values), all2 = series.filter(sec).flatMap(s => s.d.values);
   const sc = niceScale(Math.min(0, ...all), Math.max(0, ...all));
-  const left = 50, right = 10, bottom = legendH + catH + 4;
+  const sc2 = all2.length ? niceScale(Math.min(0, ...all2), Math.max(0, ...all2)) : null;
+  const va = o.valAxes || [];
+  const fmt1 = (va[0] && va[0].valAxisLabelFormatCode) || o.valAxisLabelFormatCode, fmt2 = (va[1] && va[1].valAxisLabelFormatCode) || '#,##0';
+  const left = 56, right = sc2 ? 56 : 10, bottom = legendH + catH + 4;
   const pw = W - left - right, ph = H - top - bottom;
   const y = v => top + ph - (v - sc.lo) / (sc.hi - sc.lo) * ph;
+  const y2 = v => top + ph - (v - sc2.lo) / (sc2.hi - sc2.lo) * ph;
+  const yOf = s => (sec(s) ? y2 : y);
   const n = labels.length, cw = pw / n, cx = i => left + cw * (i + 0.5);
   // eje y
-  for (let v = sc.lo; v <= sc.hi + 1e-9; v += sc.step) out += `<text x="${left - 5}" y="${y(v) + 3}" text-anchor="end" font-size="${fs('valAxisLabelFontSize')}" fill="#595959" ${F}>${xs(numFmt(o.valAxisLabelFormatCode, v))}</text>`;
+  const vfs = (va[0] && va[0].valAxisLabelFontSize ? va[0].valAxisLabelFontSize * PT : fs('valAxisLabelFontSize'));
+  for (let v = sc.lo; v <= sc.hi + 1e-9; v += sc.step) out += `<text x="${left - 5}" y="${y(v) + 3}" text-anchor="end" font-size="${vfs}" fill="#595959" ${F}>${xs(numFmt(fmt1, v))}</text>`;
+  if (sc2) for (let v = sc2.lo; v <= sc2.hi + 1e-9; v += sc2.step) out += `<text x="${left + pw + 5}" y="${y2(v) + 3}" text-anchor="start" font-size="${vfs}" fill="#595959" ${F}>${xs(numFmt(fmt2, v))}</text>`;
   out += `<line x1="${left}" y1="${top}" x2="${left}" y2="${top + ph}" stroke="#bfbfbf"/><line x1="${left}" y1="${y(0)}" x2="${left + pw}" y2="${y(0)}" stroke="#bfbfbf"/>`;
   // categorías
   labels.forEach((l, i) => {
@@ -164,7 +172,7 @@ function chartSVG(parts, o, W, H) {
   }
   // líneas
   series.filter(s => s.type === 'line').forEach(s => {
-    out += `<polyline points="${s.d.values.map((v, i) => `${cx(i)},${y(v)}`).join(' ')}" fill="none" stroke="${hex(s.color)}" stroke-width="${(s.po.lineSize || 2) * PT}"/>`;
+    out += `<polyline points="${s.d.values.map((v, i) => `${cx(i)},${yOf(s)(v)}`).join(' ')}" fill="none" stroke="${hex(s.color)}" stroke-width="${(s.po.lineSize || 2) * PT}"/>`;
   });
   // leyenda
   if (o.showLegend) {

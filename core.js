@@ -1,7 +1,7 @@
 /* Generador de diapositivas Salva Energy — lectura del Excel y armado del PowerPoint.
    Usa los globales XLSX (SheetJS) y PptxGenJS. ASSETS viene de assets.js. */
 
-const SHEETS = ['Datos2', 'Área', 'Cálculos', 'Liquidación', 'SIGO', 'Capital propio', 'A O&M', 'Resumen', 'Capex completo', 'Prestamo 5 años'];
+const SHEETS = ['Datos2', 'Área', 'Cálculos', 'Liquidación', 'SIGO', 'Capital propio', 'A O&M', 'Resumen', 'Capex completo', 'Prestamo 5 años', 'Análisis cliente financiamiento'];
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function sheetNamesToRead(allNames) {
@@ -43,13 +43,24 @@ function extract(wb) {
   const R = makeReader(wb);
   const D = {};
   // Diapositiva 3 — Datos2
-  const mesesRaw = R.row('Datos2', 5, 'N', 'Z');
-  D.s3 = {
-    meses: mesesRaw.map(mesLabel),
-    costo: R.row('Datos2', 7, 'N', 'Z').map(n0),
-    consumo: R.row('Datos2', 6, 'N', 'Z').map(n0),
-  };
-  D.s3.costoAnual = Math.round(D.s3.costo.slice(0, 12).reduce((a, b) => a + b, 0)) * 1000;
+  // Filas ubicadas por su etiqueta («Consumo actual», «Costo energía …») y la fila de meses más cercana arriba.
+  const d2 = R.cells('Datos2'); const d2t = x => typeof x.v === 'string' ? norm(x.v) : '';
+  const lConsumo = d2.filter(x => /^consumo actual/.test(d2t(x))).sort((a, b) => a.r - b.r)[0];
+  const lCosto = d2.filter(x => /^costo (de la )?energ/.test(d2t(x))).sort((a, b) => a.r - b.r)[0];
+  let mesesRaw = R.row('Datos2', 5, 'N', 'Z'), cols = null;
+  if (lConsumo) {
+    for (let r = lConsumo.r - 1; r >= Math.max(0, lConsumo.r - 6) && !cols; r--) {
+      const ds = d2.filter(x => x.r === r && x.c > lConsumo.c && ((typeof x.v === 'number' && x.v > 30000 && x.v < 80000) || x.v instanceof Date)).sort((a, b) => a.c - b.c);
+      if (ds.length >= 6) { cols = ds.slice(0, 13).map(x => x.c); mesesRaw = ds.slice(0, 13).map(x => x.v); }
+    }
+  }
+  const rowVals = (lab, fallbackRow) => cols && lab ? cols.map(c => n0(R.atn('Datos2', lab.r, c))) : R.row('Datos2', fallbackRow, 'N', 'Z').map(n0);
+  D.s3 = { meses: mesesRaw.map(mesLabel), costo: rowVals(lCosto, 7), consumo: rowVals(lConsumo, 6) };
+  // Unidad del costo: «MCOP»/«millones» en la etiqueta, o valores pequeños → millones; si no, miles
+  const avgC = D.s3.costo.reduce((a, b) => a + b, 0) / Math.max(1, D.s3.costo.filter(x => x).length);
+  const mill = (lCosto && /mcop|millon/.test(d2t(lCosto))) || (avgC > 0 && avgC < 100);
+  D.s3.unidad = mill ? 'millones' : 'miles';
+  D.s3.costoAnual = Math.round(D.s3.costo.slice(0, 12).reduce((a, b) => a + b, 0) * (mill ? 1e6 : 1e3) / 1000) * 1000;
   // Diapositiva 4 — Área
   const txt = String(R.v('Área', 'B3') || '');
   const m = txt.match(/(\d+[.,]?\d*)\s*m/i);
@@ -144,17 +155,58 @@ function extract(wb) {
   D.s8.vc = { actual: vc(64), esf: vc(65), ahorro: vc(66), pct: vc(67) };
   const om = R.row('A O&M', 3, 'B', 'U').map(n0);
   const first = om.findIndex(x => x > 0);
-  const omFull = first >= 0 && om[first + 1] ? first + 1 : first; // primer año completo
-  D.s8.omAnual = omFull >= 0 ? om[omFull] : 0;
-  D.s8.om5 = first >= 0 ? om.slice(first, first + 5).reduce((a, b) => a + b, 0) : 0;
+  // primer año completo: si el primero es parcial (menos del 60 % del siguiente), se toma el siguiente
+  const omFull = first >= 0 && om[first + 1] && om[first] < 0.6 * om[first + 1] ? first + 1 : first;
+  // O&M con IVA incluido (× 1,19), redondeado a miles
+  const r1000 = x => Math.round(x * 1.19 / 1000) * 1000;
+  D.s8.omAnual = omFull >= 0 ? r1000(om[omFull]) : 0;
+  D.s8.om5 = first >= 0 ? r1000(om.slice(first, first + 5).reduce((a, b) => a + b, 0)) : 0;
   const fl = R.row('Capital propio', 50, 'G', 'Z').map(n0);
   const fpos = fl.findIndex(x => x > 0);
   D.s8.ahorroAnual = fpos >= 0 ? fl[fpos] : 0;
   D.s8.ahorro10 = fpos >= 0 ? fl.slice(fpos, fpos + 10).reduce((a, b) => a + b, 0) : 0;
   D.s8.retorno = R.num('Capital propio', 'B61');
-  D.s8.cuota = R.num('Prestamo 5 años', 'L7') || R.num('Prestamo 5 años', 'H4');
-  const plazo = R.num('Prestamo 5 años', 'D6'), tasa = R.num('Prestamo 5 años', 'D5');
+  // Préstamo: valores ubicados por su etiqueta (el número a la derecha de cada una)
+  const pr = R.cells('Prestamo 5 años');
+  const byLabel = re => { const l = pr.filter(x => typeof x.v === 'string' && re.test(norm(x.v))).sort((a, b) => a.r - b.r || a.c - b.c)[0]; if (!l) return null;
+    const n = pr.filter(x => x.r === l.r && x.c > l.c && typeof x.v === 'number').sort((a, b) => a.c - b.c)[0]; return n ? n.v : null; };
+  D.s8.cuota = byLabel(/^pago mensual$/) || R.num('Prestamo 5 años', 'H4');
+  const plazo = byLabel(/periodo del prestamo/) || R.num('Prestamo 5 años', 'D6'), tasa = byLabel(/tasa de interes/) || R.num('Prestamo 5 años', 'D5');
   D.s8.condiciones = `${plazo || 5} años, Tasa ${tasa != null ? +(tasa * 100).toFixed(2) : 17}% E.A.`;
+  // Indicadores con financiamiento — hoja «Análisis cliente financiamiento», todo por etiquetas
+  const FZ = 'Análisis cliente financiamiento', fz = R.cells(FZ);
+  const ft = x => typeof x.v === 'string' ? norm(x.v) : '';
+  D.fin = { vc: { actual: [0, 0], esf: [0, 0], ahorro: [0, 0], pct: [0, 0] }, anios: [], acum: [], ahorro5: 0 };
+  const h5 = fz.filter(x => /^5 anos$/.test(ft(x))).sort((a, b) => a.r - b.r)[0];
+  const h20 = h5 && fz.find(x => x.r === h5.r && /^20 anos$/.test(ft(x)));
+  if (h5 && h20) {
+    const lab = fz.filter(x => x.r === h5.r && x.c < h5.c && ft(x)).sort((a, b) => a.c - b.c)[0];
+    const lc = lab ? lab.c : h5.c - 1;
+    for (let r = h5.r + 1; r < h5.r + 12; r++) {
+      const l = norm(R.at(FZ, r, lc) || ''); if (!l) { if (r > h5.r + 1) break; else continue; }
+      const pair = [n0(R.atn(FZ, r, h5.c)), n0(R.atn(FZ, r, h20.c))];
+      if (/situacion actual/.test(l)) D.fin.vc.actual = pair; else if (/costo esf/.test(l)) D.fin.vc.esf = pair;
+      else if (/^% ?ahorro/.test(l)) D.fin.vc.pct = pair; else if (/^ahorro/.test(l)) D.fin.vc.ahorro = pair;
+    }
+  }
+  D.fin.ahorro5 = D.fin.vc.ahorro[0];
+  // Flujo acumulado en millones: la fila «Flujo acumulado» con valores pequeños, y la fila de años más cercana arriba
+  const fa = fz.filter(x => /^flujo acumulado$/.test(ft(x))).map(l => {
+    const vals = fz.filter(x => x.r === l.r && x.c > l.c && typeof x.v === 'number');
+    return { l, vals, max: Math.max(0, ...vals.map(x => Math.abs(x.v))) };
+  }).filter(o => o.vals.length).sort((a, b) => a.max - b.max)[0];
+  if (fa) {
+    let yr = null;
+    for (let r = fa.l.r - 1; r >= Math.max(0, fa.l.r - 12) && !yr; r--) {
+      const ys = fz.filter(x => x.r === r && typeof x.v === 'number' && x.v >= 2000 && x.v <= 2100 && Number.isInteger(x.v));
+      if (ys.length >= 5) yr = ys;
+    }
+    const start = D.s8.anios.length ? +D.s8.anios[0] : 0;
+    if (yr) yr.sort((a, b) => a.c - b.c).forEach(y => {
+      const v = R.atn(FZ, fa.l.r, y.c);
+      if (v != null && y.v >= start) { D.fin.anios.push(String(y.v)); D.fin.acum.push(Math.round(v)); }
+    });
+  }
   D.missing = [...R.missing];
   return D;
 }
@@ -207,10 +259,13 @@ function build(D, opts) {
   title(s, 'Situación Energía tradicional', { x: 0.65, y: 0.25 });
   s.addText('Consumo supuesto de energía (Basado en cuadro de Cargas y tarifa de la zona)', { x: 0.65, y: 0.95, w: 11, h: 0.4, fontFace: FB, fontSize: 16, color: C.ink, margin: 0 });
   img(s, 'icon', 12.4, 0.3, 0.55, 0.55);
+  const cf = D.s3.unidad === 'millones' ? '"$" #,##0.00' : '"$" #,##0';
   s.addChart([
-    { type: 'bar', data: [{ name: 'Costo energía', labels: D.s3.meses, values: D.s3.costo }], options: { barGapWidthPct: 40, chartColors: [C.bar], showValue: true, dataLabelFormatCode: '"$" #,##0', dataLabelFontSize: 8, dataLabelPosition: 'outEnd' } },
-    { type: 'line', data: [{ name: 'Consumo actual', labels: D.s3.meses, values: D.s3.consumo }], options: { chartColors: [C.navy], lineSize: 1.5, lineDataSymbol: 'none' } },
-  ], { x: 0.9, y: 1.5, w: 10.8, h: 4.0, showLegend: true, legendPos: 'b', legendFontSize: 9, showTitle: true, title: 'Costo de la energia en miles de pesos', titleFontSize: 11, titleColor: '595959', valAxisLabelFormatCode: '"$" #,##0', valAxisLabelFontSize: 9, catAxisLabelFontSize: 9, valGridLine: { style: 'none' } });
+    { type: 'bar', data: [{ name: 'Costo energía', labels: D.s3.meses, values: D.s3.costo }], options: { barGapWidthPct: 40, chartColors: [C.bar], showValue: true, dataLabelFormatCode: cf, dataLabelFontSize: 8, dataLabelPosition: 'outEnd' } },
+    { type: 'line', data: [{ name: 'Consumo actual (kWh-mes)', labels: D.s3.meses, values: D.s3.consumo }], options: { chartColors: [C.navy], lineSize: 1.5, lineDataSymbol: 'none', secondaryValAxis: true, secondaryCatAxis: true } },
+  ], { x: 0.9, y: 1.5, w: 10.8, h: 4.0, showLegend: true, legendPos: 'b', legendFontSize: 9, showTitle: true, title: 'Costo de la energia en ' + D.s3.unidad + ' de pesos', titleFontSize: 11, titleColor: '595959', catAxisLabelFontSize: 9,
+    valAxes: [{ valAxisLabelFormatCode: cf, valAxisLabelFontSize: 9, valGridLine: { style: 'none' } }, { valAxisLabelFormatCode: '#,##0', valAxisLabelFontSize: 9, valGridLine: { style: 'none' } }],
+    catAxes: [{ catAxisLabelFontSize: 9 }, { catAxisHidden: true }] });
   s.addText('COSTO ENERGIA ULTIMO AÑO: ' + '$' + fmt(D.s3.costoAnual), { x: 0.9, y: 5.55, w: 10.8, h: 0.45, fontFace: FB, fontSize: 16, color: C.ink, align: 'center', margin: 0 });
 
   // 4 · Requerimientos
@@ -230,6 +285,36 @@ function build(D, opts) {
   } else {
     s.addShape('rect', { ...box, fill: { color: C.grey }, line: { color: 'BFBFBF', dashType: 'dash', width: 1 } });
     s.addText('Pega aquí la foto del área\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...box, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle' });
+  }
+
+  const inc = Object.assign({ tr: true, fin: true, om: true, gar: true }, opts.incluir || {});
+  const tb2 = (sl, rows, x, y, w, colW, o = {}) => {
+    const kb = { type: 'solid', pt: 0.75, color: C.green };
+    const tr = rows.map((r, i) => i === 0 ? [{ text: r[0], options: { bold: true, fill: { color: C.green }, color: C.white, colspan: 2 } }] : [{ text: r[0], options: { border: kb } }, { text: r[1], options: { border: kb } }]);
+    sl.addTable(tr, Object.assign({ x, y, w, colW, fontFace: FB, fontSize: 12, color: C.ink, rowH: 0.3, margin: [0, 0.08, 0, 0.08], valign: 'middle' }, o));
+  };
+  const tab = (sl, t, color = C.green, tcolor = C.lime) => {
+    sl.addShape('rect', { x: 0.46, y: 0, w: 2.99, h: 2.75, fill: { color } });
+    sl.addShape('wave', { x: 0.46, y: 2.5, w: 2.99, h: 0.68, fill: { color } });
+    sl.addText(t, { x: 0.46, y: 0.15, w: 2.99, h: 2.6, fontFace: FB, fontSize: 26, bold: true, color: tcolor, align: 'center', valign: 'middle', margin: 0 });
+  };
+
+  // Disponibilidad en la red — capacidad del transformador (dato y foto manuales)
+  if (inc.tr) {
+    s = pptx.addSlide(); s.background = { color: C.white };
+    s.addShape('rect', { x: 10.29, y: 0, w: W - 10.29, h: H, fill: { color: C.green } });
+    img(s, 'logo_light', 10.78, 0.28, 2.22, 0.59);
+    s.addShape('roundRect', { x: 0, y: 0.37, w: 5.69, h: 0.93, fill: { color: C.lime }, rectRadius: 0.12 });
+    s.addText('Situación Actual', { x: 0, y: 0.37, w: 5.69, h: 0.93, fontFace: FT, fontSize: 26, bold: true, color: C.deep, charSpacing: 4, align: 'center', valign: 'middle', margin: 0 });
+    s.addText([{ text: `Capacidad del TR: ${opts.trKva ? opts.trKva : '____'} kVA`, options: { bullet: true } }], { x: 0.35, y: 1.44, w: 9.8, h: 0.67, fontFace: FB, fontSize: 20, color: '1F3864', margin: 0 });
+    const bx = { x: 0.6, y: 2.35, w: 9.3, h: 4.75 };
+    if (opts.fotoTR) {
+      const r = opts.fotoTR.w / opts.fotoTR.h; let fw = bx.w, fh = fw / r; if (fh > bx.h) { fh = bx.h; fw = fh * r; }
+      s.addImage({ data: opts.fotoTR.data, x: bx.x + (bx.w - fw) / 2, y: bx.y + (bx.h - fh) / 2, w: fw, h: fh });
+    } else {
+      s.addShape('rect', { ...bx, fill: { color: C.grey }, line: { color: 'BFBFBF', dashType: 'dash', width: 1 } });
+      s.addText('Pega aquí la captura del transformador (operador de red)\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...bx, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle' });
+    }
   }
 
   // 5 · Tamaño del sistema
@@ -320,6 +405,25 @@ function build(D, opts) {
   kt([['Financiamiento'], ['Cuota fija', money(Math.round((D.s8.cuota || 0) / 1000) * 1000)], ['Condiciones', D.s8.condiciones]], 5.5);
   img(s, 'icon', 0.6, 6.4, 0.5, 0.5);
 
+  // Indicadores económicos — Financiamiento
+  if (inc.fin) {
+    s = pptx.addSlide(); s.background = { color: C.white };
+    tab(s, 'Indicadores\neconómicos\nFinanciamiento');
+    tb2(s, [['Costos asumidos por el cliente'], ['Costos estimados anuales de O&M', '$ ' + fmt(D.s8.omAnual) + ' **'], ['Costos estimados  de O&M en 5 años', '$ ' + fmt(D.s8.om5)]], 4.26, 0.21, 8.57, [5.0, 3.57]);
+    tb2(s, [['Ahorros esperados con la planta solar'], ['Ahorros estimados en 5 años', money(D.fin.ahorro5)]], 4.26, 1.4, 8.57, [5.0, 3.57]);
+    tb2(s, [['Financiamiento'], ['Cuota', money(D.s8.cuota)], ['Condiciones', D.s8.condiciones.replace(' E.A.', '')]], 4.26, 2.3, 8.57, [5.0, 3.57]);
+    const fv = (t, b, a = 'right') => ({ text: t, options: { bold: !!b, align: a, fill: b ? { color: 'DDF3D3' } : undefined, border: { type: 'solid', pt: 0.5, color: '000000' } } });
+    const fr = [[fv('Descripción', 1, 'center'), fv('5 años', 1, 'center'), fv('20 años', 1, 'center')],
+      [fv('Situación Actual', 0, 'center'), fv(money(D.fin.vc.actual[0])), fv(money(D.fin.vc.actual[1]))],
+      [fv('Costo ESF', 0, 'center'), fv(money(D.fin.vc.esf[0])), fv(money(D.fin.vc.esf[1]))],
+      [fv('Ahorro', 0, 'center'), fv(money(D.fin.vc.ahorro[0])), fv(money(D.fin.vc.ahorro[1]))],
+      [fv('% ahorro', 0, 'center'), fv(pct(D.fin.vc.pct[0]), 0, 'center'), fv(pct(D.fin.vc.pct[1]), 0, 'center')]];
+    s.addTable(fr, { x: 0.46, y: 3.68, w: 4.37, colW: [1.45, 1.46, 1.46], fontFace: FB, fontSize: 9.5, color: C.ink, rowH: 0.3, margin: [0, 0.06, 0, 0.06], valign: 'middle' });
+    s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.fin.anios, values: D.fin.acum }], { x: 5.03, y: 3.46, w: 7.81, h: 3.26, chartColors: [C.green], barGapWidthPct: 60, showTitle: true, title: 'Flujo acumulado', titleFontSize: 13, titleColor: '7F7F7F', titleBold: true, showValue: true, dataLabelFontSize: 7, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
+    s.addText('*Ahorro sin descontar beneficios tributarios\n** Valores estimados de O&M para cálculo de indicadores financieros IVA incluido', { x: 0.34, y: 6.6, w: 7.5, h: 0.7, fontFace: FB, fontSize: 12, color: C.ink, margin: 0 });
+    img(s, 'icon', 12.25, 6.71, 0.59, 0.62);
+  }
+
   // 9 · Beneficios tributarios
   s = pptx.addSlide(); s.background = { color: C.white };
   s.addShape('rect', { x: 0.35, y: 0, w: 2.95, h: 2.0, fill: { color: C.navy } });
@@ -334,6 +438,38 @@ function build(D, opts) {
     s.addText([{ text: t, options: { breakLine: true } }, { text: `($ ${fmt(v)})`, options: { fontSize: i === 0 ? 13 : 16 } }], { x: 4.05, y, w: 5.0, h: 1.05, fontFace: FB, fontSize: 18, color: fg, valign: 'middle', margin: 0 });
   });
   s.addText('Costo trámite ante la UPME para obtener certificado tributario\n\n(' + (D.s9.upme || '') + ')', { x: 0.8, y: 4.4, w: 2.4, h: 1.7, fontFace: FB, fontSize: 12, color: C.ink, margin: 0, valign: 'top' });
+
+  // O&M
+  if (inc.om) {
+    s = pptx.addSlide(); s.background = { color: C.white };
+    tab(s, 'O&M');
+    const P = (h, t) => [{ text: h, options: { bold: true, breakLine: true } }, { text: t, options: { breakLine: true } }];
+    s.addText([
+      ...P('Servicio Postventa:', 'Salva Energy cuenta con una línea de atención al cliente con matriz de escalamiento y monitoreo permanente de las plantas que se encuentran en garantía y tienen suscrito el contrato de mantenimiento con Salva Energy.'),
+      ...P('Operación:', 'Salva Energy dentro de la oferta económica incluye 1 año de supervisión y operación remota de la planta, mediante la cual se coordina al equipo técnico en caso de requerir presencia en sitio.'),
+      { text: 'Mantenimiento', options: { bold: true, breakLine: true } },
+      { text: 'Salva Energy dentro de la oferta económica incluye 1 año de mantenimiento de la planta, mediante la cual se atienden preventivos, predictivos y correctivos, de acuerdo con las siguientes rutinas de mantenimiento:' },
+    ], { x: 4.17, y: 0.2, w: 8.6, h: 3.7, fontFace: FB, fontSize: 13.5, color: '000000', margin: 0, valign: 'top', paraSpaceAfter: 6 });
+    const ob = { type: 'solid', pt: 0.75, color: '000000' };
+    const oh = t => ({ text: t, options: { bold: true, fill: { color: C.green }, color: C.white, align: 'center', border: ob } });
+    const oc = (t, a = 'left') => ({ text: t, options: { align: a, border: ob } });
+    s.addTable([[oh('Item'), oh('Rutina'), oh('Descripción'), oh('No Visitas anuales')],
+      [oc('1', 'center'), oc('Lavado de Paneles Solares'), oc('El lavado de paneles solares se realiza trimestralmente, y consiste en el lavado de todos los paneles, con agua y jabón para evitar que la producción disminuya por suciedad del panel'), oc('4', 'center')],
+      [oc('2', 'center'), oc('Mantenimiento Eléctrico y mecánico'), oc('El mantenimiento eléctrico consiste en la limpieza eléctrica de los tableros, e inversores, incluye limpieza de contactos y reapriete de conexiones eléctricas y mecánicas y verificación de cableado'), oc('2', 'center')],
+      [oc('3', 'center'), oc('Termografía'), oc('Inspección con cámara termográfica para identificar puntos calientes y generar un plan de acción para su corrección'), oc('1', 'center')]],
+      { x: 4.29, y: 4.0, w: 7.6, colW: [0.6, 1.8, 4.0, 1.2], fontFace: FB, fontSize: 10, color: C.ink, margin: [0.02, 0.05, 0.02, 0.05], valign: 'middle' });
+    img(s, 'icon', 12.25, 6.71, 0.59, 0.62);
+  }
+
+  // Garantías
+  if (inc.gar) {
+    s = pptx.addSlide(); s.background = { color: C.white };
+    s.addShape('rect', { x: 0, y: 0, w: W, h: 0.92, fill: { color: C.green } });
+    s.addText('Garantías', { x: 0.47, y: 0, w: 7, h: 0.92, fontFace: FT, fontSize: 24, bold: true, color: C.lime, charSpacing: 4, valign: 'middle', margin: 0 });
+    img(s, 'logo_light', 10.8, 0.17, 2.22, 0.59);
+    s.addText(['Paneles Solares 12 años por defectos de fábrica – 30 años en producción de energía', 'Inversores: 10 años', 'Estructura: 10 años', 'Materiales eléctricos: 2 años', 'Instalación 2 años sin contrato de mantenimiento/ 5 años con suscripción anual del contrato de mantenimiento.']
+      .map((t, i, a) => ({ text: t, options: { breakLine: i < a.length - 1 } })), { x: 1.11, y: 1.27, w: 10.81, h: 4.2, fontFace: FB, fontSize: 16, color: '000000', margin: 0, valign: 'top', paraSpaceAfter: 18 });
+  }
 
   // 10 · Casos de éxito
   s = pptx.addSlide(); s.background = { color: C.white };
