@@ -104,3 +104,107 @@ function quoteHTML(D, f) {
   <p>${B(f.asesor)}<br>${qesc(f.asesorCorreo)}<br>${qesc(f.asesorTel)}</p>
 </div>`;
 }
+
+// ---------- Word (.docx): se arma a partir del documento tal como está en la página (incluye los retoques hechos a mano)
+async function quoteDocx(pages) {
+  const X = window.docx;
+  const { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, ShadingType, Footer, PageNumber, LevelFormat, VerticalAlign } = X;
+  const PT = 10, FONT = 'Arial', GRAY = 'E5E5E5', LINE = 'CCCCCC';
+  const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
+  const line = { style: BorderStyle.SINGLE, size: 4, color: LINE };
+  const allB = { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line };
+  const W = 12240 - 2 * 900; // ancho útil carta con márgenes de 0,625"
+
+  // texto con negrillas y saltos de línea tal como está en la página
+  function runs(node, o = {}) {
+    const out = [];
+    const walk = (n, bold) => {
+      if (n.nodeType === 3) { const t = n.nodeValue.replace(/\s+/g, ' '); if (t) out.push(new TextRun({ text: t, bold, font: FONT, size: (o.size || PT) * 2, color: o.color })); return; }
+      if (n.nodeType !== 1) return;
+      if (n.tagName === 'BR') { out.push(new TextRun({ break: 1, font: FONT, size: (o.size || PT) * 2 })); return; }
+      if (n.tagName === 'IMG') return;
+      const b = bold || /^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(n.style.fontWeight || '');
+      n.childNodes.forEach(c => walk(c, b));
+    };
+    walk(node, !!o.bold);
+    // quita espacios sobrantes al inicio
+    return out;
+  }
+  const P = (node, o = {}) => new Paragraph({ children: runs(node, o), alignment: o.align, spacing: { after: o.after != null ? o.after : 30, before: o.before || 0, line: 240 }, numbering: o.bullet ? { reference: 'vi', level: 0 } : undefined, keepNext: o.keepNext });
+  const empty = () => new Paragraph({ children: [new TextRun({ text: '', size: 12 })], spacing: { after: 0, line: 200 } });
+  const cell = (node, o = {}) => new TableCell({
+    children: [new Paragraph({ children: node ? runs(node, o) : [], alignment: o.align, spacing: { after: 0 } })],
+    width: { size: o.w, type: WidthType.DXA }, shading: o.fill ? { fill: o.fill, type: ShadingType.CLEAR, color: 'auto' } : undefined,
+    margins: { top: 70, bottom: 70, left: 110, right: 110 }, verticalAlign: VerticalAlign.CENTER,
+  });
+
+  function header(h) {
+    const img = h.querySelector('.qorg img'), org = h.querySelector('.qorg div');
+    const left = [];
+    if (img && img.src.startsWith('data:')) {
+      const b64 = img.src.split(',')[1], bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      left.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [new ImageRun({ type: 'png', data: u, transformation: { width: 80, height: 80 } })] }));
+    }
+    if (org) {
+      const name = org.querySelector('.qorgname'), rest = org.cloneNode(true); rest.querySelector('.qorgname') && rest.querySelector('.qorgname').remove();
+      if (name) left.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 20 }, children: runs(name, { bold: true, size: 12, color: '123A5C' }) }));
+      left.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: runs(rest, { size: 9.5 }) }));
+    }
+    const box = h.querySelector('.qbox'), right = [];
+    if (box) {
+      right.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { after: 20 }, children: runs(box.querySelector('.qtit'), { bold: true, size: 18 }) }));
+      right.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { after: 160 }, children: runs(box.querySelector('.qno'), { size: 12 }) }));
+      const rows = [...box.querySelectorAll('tr')].map(tr => new TableRow({ children: [cell(tr.cells[0], { w: 1400, align: AlignmentType.RIGHT, bold: true }), cell(tr.cells[1], { w: 2800, align: AlignmentType.RIGHT })] }));
+      right.push(new Table({ rows, width: { size: 4200, type: WidthType.DXA }, columnWidths: [1400, 2800], alignment: AlignmentType.RIGHT, borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: none, insideVertical: none } }));
+    }
+    const lw = 3900, rw = W - lw;
+    return new Table({ width: { size: W, type: WidthType.DXA }, columnWidths: [lw, rw], borders: noB, rows: [new TableRow({ children: [
+      new TableCell({ children: left, width: { size: lw, type: WidthType.DXA }, borders: noB }),
+      new TableCell({ children: right, width: { size: rw, type: WidthType.DXA }, borders: noB }),
+    ] })] });
+  }
+
+  function offerTable(t) {
+    const cw = [1100, W - 1100 - 1300 - 2000, 1300, 2000], al = [AlignmentType.CENTER, AlignmentType.LEFT, AlignmentType.RIGHT, AlignmentType.RIGHT];
+    const rows = [...t.querySelectorAll('tr')].map((tr, i) => new TableRow({ tableHeader: i === 0, children: [...tr.cells].map((c, j) =>
+      cell(c, { w: cw[j], bold: c.tagName === 'TH', align: c.tagName === 'TH' ? AlignmentType.CENTER : al[j], fill: c.tagName === 'TH' ? GRAY : (i % 2 === 0 ? 'F6F6F6' : undefined) })) }));
+    return new Table({ rows, width: { size: W, type: WidthType.DXA }, columnWidths: cw, borders: allB });
+  }
+  function totTable(t) {
+    const cw = [2200, 2200];
+    const rows = [...t.querySelectorAll('tr')].map(tr => new TableRow({ children: [...tr.cells].map((c, j) =>
+      cell(c, { w: cw[j], bold: j === 0, align: AlignmentType.RIGHT, fill: tr.classList.contains('qgt') ? GRAY : undefined })) }));
+    return new Table({ rows, width: { size: 4400, type: WidthType.DXA }, columnWidths: cw, alignment: AlignmentType.RIGHT, borders: noB });
+  }
+
+  const kids = [];
+  const nodes = pages.flatMap(p => [...p.childNodes]);
+  for (const n of nodes) {
+    if (n.nodeType === 3) { if (n.nodeValue.trim()) kids.push(new Paragraph({ children: [new TextRun({ text: n.nodeValue.trim(), font: FONT, size: PT * 2 })] })); continue; }
+    if (n.nodeType !== 1) continue;
+    const tg = n.tagName;
+    if (n.classList.contains('qhead')) { kids.push(header(n)); kids.push(new Paragraph({ children: [], spacing: { after: 200 } })); }
+    else if (tg === 'BR') kids.push(empty());
+    else if (tg === 'H3' || tg === 'H2' || tg === 'H1') kids.push(P(n, { bold: true, size: 12, before: 160, after: 80, keepNext: true }));
+    else if (tg === 'UL' || tg === 'OL') [...n.children].forEach(li => kids.push(P(li, { bullet: true, after: 20 })));
+    else if (tg === 'TABLE' && n.classList.contains('qtab')) { kids.push(offerTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 80 } })); }
+    else if (tg === 'TABLE') { kids.push(totTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 80 } })); }
+    else if (n.classList.contains('qsec')) kids.push(P(n, { bold: true, before: 200, keepNext: true }));
+    else if (tg === 'DIV' && n.querySelector('p,ul,table')) [...n.children].forEach(c => kids.push(P(c)));
+    else kids.push(P(n, { align: tg === 'P' && n.textContent.length > 160 ? AlignmentType.JUSTIFIED : undefined }));
+  }
+
+  const doc = new Document({
+    creator: 'Salva Energy', title: 'Cotización',
+    styles: { default: { document: { run: { font: FONT, size: PT * 2 } } } },
+    numbering: { config: [{ reference: 'vi', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 270 } } } }] }] },
+    sections: [{
+      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 864, right: 900, bottom: 864, left: 900 } } },
+      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT, '/', PageNumber.TOTAL_PAGES], font: FONT, size: 16, color: '787878' })] })] }) },
+      children: kids,
+    }],
+  });
+  return Packer.toBlob(doc);
+}
