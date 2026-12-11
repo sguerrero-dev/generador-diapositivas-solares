@@ -83,39 +83,59 @@ function extract(wb) {
     futura: R.row('Resumen', 14, 'F', 'R').map(n0),
     ahorro: R.row('Resumen', 17, 'E', 'Q').map(n0),
   };
-  // Diapositiva 7 y 9 — SIGO. Las tablas se ubican por sus títulos, no por su posición.
+  // Diapositiva 7 y 9 — SIGO. Todo se ubica por títulos y por los datos, no por posición.
   const sg = R.cells('SIGO');
-  const lab = (re, f = () => true) => sg.filter(x => typeof x.v === 'string' && re.test(norm(x.v)) && f(x)).sort((a, b) => a.r - b.r || a.c - b.c)[0];
-  const hDet = lab(/^detalle$/);
-  const colAntes = lab(/^pv antes (de )?iva$/), colIva = lab(/^pv iva incluido$/);
-  const sumAntes = lab(/^suma de pv antes (de )?iva$/), sumIva = lab(/^suma de pv iva incluido$/);
+  const tx = x => typeof x.v === 'string' ? norm(x.v) : '';
+  const firstOf = arr => arr.sort((a, b) => a.r - b.r || a.c - b.c)[0];
+  const head = res => { for (const re of res) { const h = firstOf(sg.filter(x => re.test(tx(x)))); if (h) return h; } return null; };
+  // Columnas de la tabla de precios (preferimos "PV ...", luego "Precio de venta ...", luego la tabla dinámica "Suma de ...")
+  const colAntes = head([/^pv antes (de )?iva$/, /^precio de venta antes (de )?iva$/, /^(suma de )?(pv|precio de venta) antes (de )?iva$/]);
+  const colIva = head([/^pv iva incluido$/, /^precio de venta iva incluido$/, /^(suma de )?(pv|precio de venta) (iva incluido|con iva)$/]);
+  const labelCol = h => { const left = sg.filter(x => x.r === h.r && x.c < h.c && tx(x)); return left.length ? Math.min(...left.map(x => x.c)) : Math.max(0, h.c - 1); };
   D.s7 = { detalle: [], flujo: [], total: [0, 0] };
-  let totRow = null;
-  if (hDet) {
-    const cA = (colAntes || sumAntes || {}).c, cI = (colIva || sumIva || {}).c;
-    for (let r = hDet.r + 1; r < hDet.r + 60; r++) {
-      const l = R.at('SIGO', r, hDet.c);
+  if (colAntes) {
+    const lc = labelCol(colAntes);
+    for (let r = colAntes.r + 1; r < colAntes.r + 80; r++) {
+      const l = R.at('SIGO', r, lc);
       if (l == null || l === '') { if (D.s7.detalle.length) break; else continue; }
-      if (/^total/.test(norm(l))) { totRow = r; D.s7.total = [n0(R.atn('SIGO', r, cA)), n0(R.atn('SIGO', r, cI))]; break; }
-      D.s7.detalle.push([String(l), n0(R.atn('SIGO', r, cA)), n0(R.atn('SIGO', r, cI))]);
+      const a = n0(R.atn('SIGO', r, colAntes.c)), b = n0(colIva ? R.atn('SIGO', r, colIva.c) : null);
+      if (/^total/.test(norm(l))) { D.s7.total = [a, b]; break; }
+      D.s7.detalle.push([String(l), a, b]);
     }
+    if (!D.s7.total[0]) D.s7.total = [D.s7.detalle.reduce((s, r) => s + r[1], 0), D.s7.detalle.reduce((s, r) => s + r[2], 0)];
   }
-  const hFl = lab(/^flujo de caja$/);
+  const hFl = head([/^flujo de caja$/]);
   if (hFl) {
-    const inRow = re => (sg.find(x => x.r === hFl.r && typeof x.v === 'string' && re.test(norm(x.v))) || {}).c;
-    const cP = inRow(/^porcentaje$/), cVA = inRow(/^valor antes (de )?iva$/), cVC = inRow(/^valor con iva$/);
+    const inRow = re => (sg.find(x => x.r === hFl.r && re.test(tx(x))) || {}).c;
+    const cP = inRow(/^porcentaje|^%/), cVA = inRow(/antes (de )?iva|sin iva/), cVC = inRow(/con iva|iva incluido/);
     for (let r = hFl.r + 1; r < hFl.r + 20; r++) {
       const l = R.at('SIGO', r, hFl.c);
       if (l == null || l === '' || /^total/.test(norm(l))) break;
       D.s7.flujo.push([String(l).trim(), n0(R.atn('SIGO', r, cP)), n0(R.atn('SIGO', r, cVA)), n0(R.atn('SIGO', r, cVC))]);
     }
   }
-  // Beneficios tributarios: fila "Total general" de la tabla dinámica (Suma de PV ...)
-  const pivA = totRow != null && sumAntes ? R.atn('SIGO', totRow, sumAntes.c) : null;
-  const pivI = totRow != null && sumIva ? R.atn('SIGO', totRow, sumIva.c) : null;
-  const baseAntes = pivA != null ? pivA : D.s7.total[0];
-  const baseIva = pivI != null ? pivI : D.s7.total[1];
-  D.s9 = { iva: baseIva - baseAntes, renta: baseAntes / 2, dep: baseAntes / 5, upme: '$1.566.000 iva incluido' };
+  // Diapositiva 9: el bloque de 3 valores que el Excel ya calcula (IVA; antes de IVA ÷ 2; antes de IVA ÷ 5),
+  // en vertical u horizontal, donde sea que esté en SIGO. Si no hay, se calcula con la tabla de precios.
+  const nums = {}; sg.forEach(x => { if (typeof x.v === 'number' && isFinite(x.v)) nums[x.r + ',' + x.c] = x.v; });
+  const totA = D.s7.total[0], cands = [];
+  sg.forEach(x => {
+    if (typeof x.v !== 'number' || !(x.v > 0)) return;
+    for (const [dr, dc] of [[1, 0], [0, 1]]) {
+      const v2 = nums[(x.r + dr) + ',' + (x.c + dc)], v3 = nums[(x.r + 2 * dr) + ',' + (x.c + 2 * dc)];
+      if (v2 > 0 && v3 > 0 && Math.abs(v2 / v3 - 2.5) < 1e-6 && x.v < v2 * 2) {
+        const base = v2 * 2;
+        cands.push({ iva: x.v, base, fit: totA ? Math.abs(base - totA) / totA : 1, r: x.r });
+      }
+    }
+  });
+  cands.sort((a, b) => a.fit - b.fit || a.r - b.r);
+  const blk = cands[0];
+  if (blk && (blk.fit < 0.15 || !totA)) {
+    D.s9 = { iva: blk.iva, renta: blk.base / 2, dep: blk.base / 5, fuente: 'bloque calculado en SIGO' };
+  } else {
+    D.s9 = { iva: D.s7.total[1] - D.s7.total[0], renta: D.s7.total[0] / 2, dep: D.s7.total[0] / 5, fuente: 'tabla de precios de SIGO' };
+  }
+  D.s9.upme = '$1.566.000 iva incluido';
   // Diapositiva 8 — Capital propio, A O&M, Préstamo 5 años
   const anios = R.row('Capital propio', 49, 'G', 'Z'), acum = R.row('Capital propio', 52, 'G', 'Z');
   D.s8 = { anios: [], acum: [] };

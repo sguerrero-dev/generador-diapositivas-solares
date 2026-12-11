@@ -138,9 +138,9 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261211b"></script>
-<script src="core.js?v=20261211b"></script>
-<script src="deckhtml.js?v=20261211b"></script>
+<script src="assets.js?v=20261211c"></script>
+<script src="core.js?v=20261211c"></script>
+<script src="deckhtml.js?v=20261211c"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
@@ -166,7 +166,7 @@ const FIELDS = [
   ['Diapositiva 4 · Requerimientos', [['s4.areaDisp', 'Área disponible (m²)', 'Área · B3 (texto)', 'n'], ['s4.areaReq', 'Área requerida (m²)', 'Cálculos · C47', 'n']]],
   ['Diapositiva 5 · Tamaño del sistema', [['s5.np', 'Número de paneles', 'Cálculos · D2', 'n'], ['s5.pm', 'Potencia máxima del panel (W)', 'Cálculos · H3', 'n'], ['s5.inversor', 'Inversor', 'Capex completo · B9:F16', 't'], ['s5.potencia', 'Potencia (Wp)', 'Cálculos · D8', 'n'], ['s5.produccion', 'Promedio producción (kWh-mes)', 'Liquidación · D2', 'n'], ['s5.consumo', 'Promedio consumo red (kWh-mes)', 'Liquidación · D3', 'n'], ['s5.importada', 'Energía importada (kWh-mes)', 'Liquidación · F37', 'n'], ['s5.excedentes', 'Excedentes (kWh-mes)', 'Liquidación · F32', 'n'], ['s5.autoconsumo', 'Autoconsumo (kWh-mes)', 'Liquidación · F38', 'n']]],
   ['Diapositiva 8 · Indicadores económicos', [['s8.omAnual', 'Costos anuales de O&M ($)', 'A O&M · fila 3, primer año completo', 'n'], ['s8.om5', 'Costos de O&M en 5 años ($)', 'A O&M · fila 3, 5 años', 'n'], ['s8.ahorroAnual', 'Ahorros anuales estimados ($)', 'Capital propio · fila 50, 1er año positivo', 'n'], ['s8.ahorro10', 'Ahorros estimados en 10 años ($)', 'Capital propio · fila 50, 10 años', 'n'], ['s8.retorno', 'Tiempo de retorno (años)', 'Capital propio · B61', 'd'], ['s8.cuota', 'Cuota fija financiamiento ($)', 'Prestamo 5 años · L7', 'n'], ['s8.condiciones', 'Condiciones', 'Prestamo 5 años · D5, D6', 't']]],
-  ['Diapositiva 9 · Beneficios tributarios', [['s9.iva', 'Exclusión del IVA ($)', 'SIGO · Total general: Suma PV IVA incluido − Suma PV antes IVA', 'n'], ['s9.renta', 'Descuento en renta, 50% ($)', 'SIGO · Total general antes de IVA ÷ 2', 'n'], ['s9.dep', 'Depreciación acelerada ($)', 'SIGO · Total general antes de IVA ÷ 5', 'n'], ['s9.upme', 'Costo trámite UPME', 'texto fijo', 't']]],
+  ['Diapositiva 9 · Beneficios tributarios', [['s9.iva', 'Exclusión del IVA ($)', 'SIGO · IVA (PV IVA incluido − PV antes de IVA)', 'n'], ['s9.renta', 'Descuento en renta, 50% ($)', 'SIGO · total antes de IVA ÷ 2', 'n'], ['s9.dep', 'Depreciación acelerada ($)', 'SIGO · total antes de IVA ÷ 5', 'n'], ['s9.upme', 'Costo trámite UPME', 'texto fijo', 't']]],
 ];
 const get = p => p.split('.').reduce((o, k) => o && o[k], D);
 const set = (p, val) => { const k = p.split('.'); k.slice(0, -1).reduce((o, x) => o[x], D)[k.at(-1)] = val; };
