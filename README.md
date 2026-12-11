@@ -34,6 +34,10 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 | O&M y Garantías | — | texto fijo editable |
 | Beneficios tributarios | SIGO | el bloque de 3 valores que calcula el Excel (IVA; antes de IVA ÷ 2; antes de IVA ÷ 5), esté donde esté; si no existe: PV IVA incluido − PV antes de IVA, ÷ 2 y ÷ 5 |
 
+## Cotización
+
+Sección «Cotización» (paso 5): arma la cotización de 3 páginas con el texto fijo de Salva Energy. Lo variable sale del Excel (kWp y producción de Cálculos/Liquidación, paneles e inversores de Capex completo, tabla de oferta, IVA, total y forma de pago de SIGO) o de los campos del formulario (número, cliente, NIT, fecha, saludo, ubicación, operador de red, asesor). El documento se puede editar antes de descargarlo en PDF. Archivo: `cotizacion.js`.
+
 ## Uso fuera de claude.ai
 
 Dentro de claude.ai la descarga usa la capacidad `downloads` de los artefactos. Fuera de claude.ai (por ejemplo en GitHub Pages) la página descarga los archivos de forma normal, así que basta con publicar esta carpeta tal cual.

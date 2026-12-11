@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Generador de diapositivas solares</title>
-<meta name="claude:search" content="Herramienta que lee un Excel de análisis económico de un sistema solar fotovoltaico y arma la presentación de análisis conceptual. Se sube el Excel, se revisan los valores leídos, se carga la foto del área, se retocan textos y tablas directamente sobre las 14 diapositivas y se descarga en PDF o en PowerPoint editable. Página verde y blanca con pasos numerados, parecida a un formulario de cotización.">
+<meta name="claude:search" content="Herramienta que lee un Excel de análisis económico de un sistema solar fotovoltaico y arma la presentación de análisis conceptual y la cotización del proyecto. Se sube el Excel, se revisan los valores leídos, se carga la foto del área, se retocan textos y tablas directamente sobre las 14 diapositivas y se descarga en PDF o en PowerPoint editable. Página verde y blanca con pasos numerados, parecida a un formulario de cotización.">
 <style>
 /* VOICE: calma de oficina técnica, pasos claros, sin adornos
    IDEA: una hoja de cotización que se llena sola al soltar el Excel
@@ -36,6 +36,7 @@ header p{margin:10px 0 0;max-width:62ch;color:#e4eae0}
   <h1>Del Excel al análisis conceptual en PowerPoint</h1>
   <p>Sube el Excel de análisis económico (con la estructura de siempre), revisa lo que se leyó, carga la foto del área, retoca las diapositivas aquí mismo y descárgalas en PDF o en PowerPoint editable.</p>
   <div class="strip" id="strip"></div>
+  <nav class="toplinks"><a href="#st1">Diapositivas</a><a href="#cot">Cotización</a></nav>
 </header>
 
 <style>
@@ -77,6 +78,21 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 .mv .h{position:absolute;right:-12px;bottom:-12px;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #31674A;cursor:nwse-resize;display:none;box-shadow:0 1px 4px #0005}
 .mv:hover .h,.mv.sel .h{display:block}
 #shot .mv{outline:none!important}#shot .h{display:none!important}
+#cot .qwrap{overflow-x:auto;padding:4px 0 10px}
+.qpage{width:816px;height:1056px;overflow:hidden;box-sizing:border-box;margin:0 auto 18px;background:#fff;color:#111;box-shadow:0 1px 0 var(--line),0 6px 18px #0000001f;padding:44px 54px 40px;font:11px/1.36 Arial,Helvetica,sans-serif;position:relative}
+.qpage p{margin:0 0 4px}.qpage ul{margin:3px 0 8px 18px;padding-left:12px}.qpage li{margin:0}.qpage br{line-height:0.8}
+.qpage h3{font:600 14px Arial,Helvetica,sans-serif;margin:12px 0 5px}
+.qpage .qsec{font-weight:700;font-size:11px;margin-top:14px}
+.qhead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+.qorg{display:grid;justify-items:center;text-align:center;font-size:11.5px;width:250px}.qorg img{width:84px;height:84px;margin-bottom:4px}.qorgname{display:block;font-size:14px;color:#123a5c}
+.qbox{width:300px;text-align:right}.qtit{font:700 22px Arial,sans-serif}.qno{font-size:15px;margin-bottom:12px}
+.qbox table{width:100%;border:1px solid #ccc;border-collapse:collapse;font-size:12px}.qbox th{text-align:right;padding:5px 10px;width:35%;font-weight:600}.qbox td{text-align:right;padding:5px 8px}
+.qtab{width:100%;border-collapse:collapse;margin:14px 0 8px;font-size:11px}.qtab th{background:#e5e5e5;border:1px solid #ccc;padding:6px;font-weight:600}.qtab td{border:1px solid #ccc;padding:6px 8px}.qtab tr:nth-child(even) td{background:#f6f6f6}
+.qtab .c{text-align:center;width:90px}.qtab .r{text-align:right}
+.qtot{margin-left:auto;border-collapse:collapse;font-size:12px}.qtot th{text-align:right;padding:5px 18px;font-weight:600}.qtot td{text-align:right;padding:5px 4px;min-width:130px}.qgt th,.qgt td{background:#e5e5e5}
+.qpage[contenteditable]{outline:none}.qpage[contenteditable]:focus-within{box-shadow:0 0 0 2px #9fc46a,0 6px 18px #0000001f}
+textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;min-height:88px;resize:vertical}
+.toplinks{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.toplinks a{color:#fff;font-weight:600;border:1px solid #ffffff66;border-radius:999px;padding:8px 14px;text-decoration:none}.toplinks a:hover{background:#ffffff22}
 .ph{cursor:pointer}.ph:hover{background:#9fc46a33}
 </style>
 <main>
@@ -151,14 +167,51 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
       <div id="deck"><p class="hint">La vista previa aparece cuando subas el Excel.</p></div>
     </div>
   </section>
+  <section class="step off" id="cot">
+    <div class="num">5</div>
+    <div>
+      <h2>Cotización</h2>
+      <p class="hint">Se arma con el mismo Excel. Lo que va en negrilla en el documento cambia por proyecto: sale del Excel o de estos campos; el resto es el texto fijo de Salva Energy. Puedes editar cualquier parte del documento haciendo clic en él antes de descargarlo.</p>
+      <fieldset><legend>Datos del cliente</legend><div class="grid">
+        <label class="f">No. de cotización<input class="t" id="qNumero" placeholder="C-1-192"></label>
+        <label class="f">Para (cliente o empresa)<input class="t" id="qPara" placeholder="Nombre del cliente o razón social"></label>
+        <label class="f">NIT o cédula<input class="t" id="qNit" placeholder="900.000.000-0"></label>
+        <label class="f">Fecha<input class="t" id="qFecha" type="date"></label>
+        <label class="f">Saludo<input class="t" id="qSaludo" placeholder="Estimado Edgar y Olga"></label>
+        <label class="f">Ubicación del proyecto<input class="t" id="qUbic" placeholder="en el condominio Doral del municipio de Cartagena, Bolívar"></label>
+        <label class="f">Ciudad de emisión<input class="t" id="qCiudad" value="Barranquilla"></label>
+        <label class="f">Operador de red<input class="t" id="qOR" value="Air-e"></label>
+      </div></fieldset>
+      <fieldset><legend>Del Excel (puedes corregirlos)</legend><div class="grid">
+        <label class="f">Potencia del proyecto (kWp)<input class="t" id="qKwp"></label>
+        <label class="f">Producción mensual promedio (kWh-mes)<input class="t" id="qProd"></label>
+        <label class="f">Tipo de sistema (texto del alcance)<input class="t" id="qTipo" value="conectado a red (sin baterías, es decir sin respaldo de energía en caso de interrupción con el operador de red)"></label>
+        <label class="f">Paneles<input class="t" id="qPaneles"></label>
+        <label class="f">Inversores (uno por línea)<textarea class="t" id="qInv"></textarea></label>
+        <label class="f">Marca del inversor (garantía)<input class="t" id="qMarca"></label>
+      </div></fieldset>
+      <fieldset><legend>Asesor comercial</legend><div class="grid">
+        <label class="f">Nombre<input class="t" id="qAsesor" placeholder="María Alejandra Saltarín"></label>
+        <label class="f">Correo<input class="t" id="qAsCorreo" placeholder="msaltarin@salva-energy.com"></label>
+        <label class="f">Teléfono<input class="t" id="qAsTel" inputmode="tel" placeholder="3185160621"></label>
+      </div></fieldset>
+      <div class="bar">
+        <button class="btn sec" id="qRefresh" disabled>Actualizar cotización</button>
+        <button class="btn" id="qPdf" disabled>Descargar cotización en PDF</button>
+      </div>
+      <p class="msg" id="mq"></p>
+      <div class="qwrap"><div id="qdoc"><p class="hint">La cotización aparece cuando subas el Excel.</p></div></div>
+    </div>
+  </section>
   <div id="shot" aria-hidden="true"></div>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261211f"></script>
-<script src="core.js?v=20261211f"></script>
-<script src="deckhtml.js?v=20261211f"></script>
+<script src="assets.js?v=20261211h"></script>
+<script src="core.js?v=20261211h"></script>
+<script src="deckhtml.js?v=20261211h"></script>
+<script src="cotizacion.js?v=20261211h"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
@@ -166,7 +219,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 const $ = id => document.getElementById(id);
 const SLIDES = [['Portada', 'fijo'], ['Título', 'portada'], ['Energía tradicional', 'Datos2'], ['Requerimientos', 'Área + foto', '', 'area'], ['Red: capacidad TR', 'dato + foto', 'tr', 'tr'], ['Tamaño del sistema', 'Cálculos · Liquidación'], ['Factura', 'Resumen'], ['Valor planta', 'SIGO'], ['Indicadores', 'Capital propio'], ['Financiamiento', 'Análisis financ.', 'fin'], ['Beneficios', 'SIGO'], ['O&M', 'fijo', 'om'], ['Garantías', 'fijo', 'gar'], ['Casos de éxito', 'fijo'], ['Casos de éxito', 'fijo'], ['Consideraciones', 'fijo'], ['¿Por qué SALVA?', 'fijo'], ['Cierre', 'fijo']];
 const incl = () => ({ tr: $('incTR').checked, fin: $('incFin').checked, om: $('incOM').checked, gar: $('incGar').checked });
-let D = null, foto = null, fotoTR = null, fileBase = 'Analisis conceptual';
+let D = null, E = null, foto = null, fotoTR = null, fileBase = 'Analisis conceptual';
 
 function strip() {
   const inc = incl(); let n = 0;
@@ -211,14 +264,14 @@ async function loadFile(f) {
     const buf = new Uint8Array(await f.arrayBuffer());
     const names = XLSX.read(buf, { type: 'array', bookSheets: true }).SheetNames;
     const wb = XLSX.read(buf, { type: 'array', sheets: sheetNamesToRead(names), cellFormula: false, cellHTML: false, cellText: false, cellDates: false });
-    D = extract(wb);
+    D = extract(wb); E = quoteEquipos(wb);
     fileBase = f.name.replace(/\.[^.]+$/, '').replace(/^An[aá]lisis[_ ]econ[oó]mico[_ ]?/i, '').replace(/_/g, ' ').trim() || 'proyecto';
     $('dropT').textContent = f.name; $('dropS').textContent = 'Clic para cambiar de archivo';
     if (!$('cliente').value.trim()) $('cliente').value = fileBase; // se toma del nombre del Excel; se puede cambiar
     if (D.missing.length) { $('m1').className = 'msg err'; $('m1').textContent = 'Faltan hojas: ' + D.missing.join(', ') + '. Esas diapositivas saldrán vacías.'; }
     else { $('m1').className = 'msg ok'; $('m1').textContent = 'Listo: se leyeron las ' + sheetNamesToRead(names).length + ' hojas.'; }
     ['st2', 'st3', 'st4'].forEach(id => $(id).classList.remove('off'));
-    ['gen', 'pdf', 'refresh'].forEach(id => $(id).disabled = false); review(); strip(); preview();
+    ['gen', 'pdf', 'refresh', 'qRefresh', 'qPdf'].forEach(id => $(id).disabled = false); $('cot').classList.remove('off'); review(); strip(); preview(); quoteFill(); quoteRender();
   } catch (e) {
     $('m1').className = 'msg err'; $('m1').textContent = 'No pude leer ese archivo como Excel (' + (e.message || e) + ').';
   }
@@ -341,6 +394,68 @@ $('pdf').addEventListener('click', async () => {
     shot.innerHTML = '';
     m.textContent = 'Guardando…';
     const name = baseName() + '.pdf';
+    await save(name, doc.output('blob'));
+    m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;
+  } catch (e) { shot.innerHTML = ''; m.className = 'msg err'; m.textContent = errMsg(e); }
+  finally { btn.disabled = false; }
+});
+
+// ---------- Cotización
+{ const n = new Date(); $('qFecha').value = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); }
+function quoteFill() {
+  const q = quoteDefaults(D, E);
+  $('qKwp').value = q.kwp; $('qProd').value = q.prod; $('qPaneles').value = q.paneles; $('qInv').value = q.inversores;
+  $('qMarca').value = (E.inversores[0] && E.inversores[0].marca) || '';
+  if (!$('qPara').value.trim() && $('cliente').value.trim()) $('qPara').value = $('cliente').value.trim();
+}
+const qv = id => $(id).value.trim();
+function quoteRender() {
+  if (!D) return;
+  const f = { numero: qv('qNumero') || 'C-1-___', para: qv('qPara') || '________', nit: qv('qNit') || '________', fecha: $('qFecha').value, ciudad: qv('qCiudad') || 'Barranquilla',
+    saludo: qv('qSaludo') || 'Estimado cliente', ubicacion: qv('qUbic') || 'en ________', operador: qv('qOR') || 'Air-e', kwp: qv('qKwp'), prod: qv('qProd'),
+    tipoSistema: qv('qTipo'), paneles: qv('qPaneles'), inversores: $('qInv').value, marcaInv: qv('qMarca'), asesor: qv('qAsesor') || '________', asesorCorreo: qv('qAsCorreo'), asesorTel: qv('qAsTel') };
+  // Reparte el contenido en páginas carta según el espacio disponible
+  const tmp = document.createElement('div'); tmp.innerHTML = quoteHTML(D, f);
+  const blocks = [...tmp.firstElementChild.children], host = $('qdoc'); host.innerHTML = '';
+  const newPage = () => { const pg = document.createElement('section'); pg.className = 'qpage'; host.appendChild(pg); return pg; };
+  let pg = newPage();
+  for (const b of blocks) {
+    pg.appendChild(b);
+    if (pg.scrollHeight > pg.clientHeight + 1 && pg.children.length > 1) {
+      // si es una lista larga, se parte por elementos; si no, el bloque pasa entero a la página siguiente
+      if (b.tagName === 'UL' && b.children.length > 1) {
+        const rest = document.createElement('ul'); rest.className = b.className;
+        while (pg.scrollHeight > pg.clientHeight + 1 && b.children.length > 1) rest.prepend(b.lastElementChild);
+        const prev = pg; pg = newPage(); pg.appendChild(rest); if (!b.children.length) prev.removeChild(b);
+      } else { pg.removeChild(b); const prev = pg; pg = newPage(); pg.appendChild(b); carry(prev, pg); }
+    }
+  }
+  function carry(prev, next) { // un título no se queda solo al final de la página
+    const last = prev.lastElementChild;
+    if (last && prev.children.length > 1 && (/^H[1-4]$/.test(last.tagName) || last.classList.contains('qsec') || (last.tagName === 'P' && last.querySelector('b') && last.textContent.trim().length < 60 && /:$/.test(last.textContent.trim())))) next.prepend(last);
+  }
+  host.querySelectorAll('.qpage').forEach(p => { p.contentEditable = 'true'; p.spellcheck = false; });
+}
+$('qRefresh').addEventListener('click', () => { quoteRender(); $('mq').className = 'msg'; $('mq').textContent = 'Cotización actualizada con los datos de arriba (se perdieron los retoques hechos a mano en el documento).'; });
+document.querySelectorAll('#cot input, #cot textarea').forEach(i => i.addEventListener('change', () => { if (D) quoteRender(); }));
+$('qPdf').addEventListener('click', async () => {
+  const btn = $('qPdf'); btn.disabled = true; const m = $('mq'); m.className = 'msg';
+  const shot = $('shot');
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'px', format: [816, 1056], hotfixes: ['px_scaling'], compress: true });
+    const pages = [...document.querySelectorAll('#qdoc .qpage')];
+    for (let i = 0; i < pages.length; i++) {
+      m.textContent = `Preparando PDF: página ${i + 1} de ${pages.length}…`;
+      shot.innerHTML = ''; const c = pages[i].cloneNode(true); c.removeAttribute('contenteditable'); c.style.margin = '0'; c.style.boxShadow = 'none'; shot.appendChild(c);
+      const cv = await html2canvas(c, { scale: 2, backgroundColor: '#ffffff', logging: false, width: 816, height: 1056, windowWidth: 816 });
+      if (i) doc.addPage([816, 1056], 'portrait');
+      doc.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 816, 1056);
+      doc.setFontSize(9); doc.setTextColor(120); doc.text(`${i + 1}/${pages.length}`, 790, 1040, { align: 'right' });
+    }
+    shot.innerHTML = '';
+    const name = ('Cotizacion ' + (qv('qNumero') || '') + ' ' + (qv('qPara') || fileBase)).replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pdf';
     await save(name, doc.output('blob'));
     m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;
   } catch (e) { shot.innerHTML = ''; m.className = 'msg err'; m.textContent = errMsg(e); }
