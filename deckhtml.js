@@ -69,6 +69,13 @@ class HtmlSlide {
     const lh = o.lineSpacingMultiple ? 1.2 * o.lineSpacingMultiple : 1.2;
     const anyBullet = typeof t !== 'string' && t.some(r => r.options && r.options.bullet);
     const e = el(anyBullet ? 'ul' : 'div', `margin:0;${anyBullet ? 'padding-left:1.2em;' : 'padding:0;'}font-family:${ff(o.fontFace)};font-size:${(o.fontSize || 18) * PT}px;line-height:${lh};color:${hex(o.color || '000000')};text-align:${o.align || 'left'};${o.bold ? 'font-weight:700;' : ''}${o.italic ? 'font-style:italic;' : ''}${o.charSpacing ? 'letter-spacing:' + o.charSpacing * PT + 'px;' : ''}${o.transparency ? 'opacity:0;' : ''}`, outer);
+    if (o.ph) {
+      // Recuadro vacío de foto: en la vista previa, un clic abre el selector de imagen
+      outer.className = 'ph'; outer.dataset.ph = o.ph;
+      e.textContent = o.ph === 'tr' ? 'Haz clic aquí para cargar la captura del transformador' : 'Haz clic aquí para cargar la foto del área';
+      el('div', 'font-size:0.8em;margin-top:6px', e).textContent = 'Luego podrás moverla y cambiarle el tamaño';
+      return;
+    }
     e.className = 'ed'; e.contentEditable = 'true'; e.spellcheck = false;
     this._runs(t, o, e);
   }

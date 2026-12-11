@@ -291,7 +291,7 @@ function build(D, opts) {
     s.addImage({ data: opts.foto.data, x: box.x + (box.w - fw) / 2, y: box.y + (box.h - fh) / 2, w: fw, h: fh });
   } else {
     s.addShape('rect', { ...box, fill: { color: C.grey }, line: { color: 'BFBFBF', dashType: 'dash', width: 1 } });
-    s.addText('Pega aquí la foto del área\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...box, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle' });
+    s.addText('Pega aquí la foto del área\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...box, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle', ph: 'area' });
   }
 
   const inc = Object.assign({ tr: true, fin: true, om: true, gar: true }, opts.incluir || {});
@@ -320,7 +320,7 @@ function build(D, opts) {
       s.addImage({ data: opts.fotoTR.data, x: bx.x + (bx.w - fw) / 2, y: bx.y + (bx.h - fh) / 2, w: fw, h: fh });
     } else {
       s.addShape('rect', { ...bx, fill: { color: C.grey }, line: { color: 'BFBFBF', dashType: 'dash', width: 1 } });
-      s.addText('Pega aquí la captura del transformador (operador de red)\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...bx, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle' });
+      s.addText('Pega aquí la captura del transformador (operador de red)\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...bx, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle', ph: 'tr' });
     }
   }
 

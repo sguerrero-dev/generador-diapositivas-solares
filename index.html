@@ -77,6 +77,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 .mv .h{position:absolute;right:-12px;bottom:-12px;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #31674A;cursor:nwse-resize;display:none;box-shadow:0 1px 4px #0005}
 .mv:hover .h,.mv.sel .h{display:block}
 #shot .mv{outline:none!important}#shot .h{display:none!important}
+.ph{cursor:pointer}.ph:hover{background:#9fc46a33}
 </style>
 <main>
   <section class="step" id="st1">
@@ -140,7 +141,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
     <div class="num">4</div>
     <div>
       <h2>Retoca las diapositivas</h2>
-      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Las fotos y logos se mueven arrastrándolos y se agrandan o achican con el círculo de la esquina (mantiene la proporción; con Mayús se estira libre). Con una foto seleccionada, las flechas la mueven y + / − cambian su tamaño. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso borra los retoques hechos a mano). Los retoques de aquí van al PDF; el PowerPoint sale con los datos del paso 3 y se edita en PowerPoint.</p>
+      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Para poner la foto del área o la captura del TR, haz clic en su recuadro gris. Las fotos y logos se mueven arrastrándolos y se agrandan o achican con el círculo de la esquina (mantiene la proporción; con Mayús se estira libre). Con una foto seleccionada, las flechas la mueven y + / − cambian su tamaño. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso borra los retoques hechos a mano). Los retoques de aquí van al PDF; el PowerPoint sale con los datos del paso 3 y se edita en PowerPoint.</p>
       <div class="bar">
         <button class="btn sec" id="refresh" disabled>Actualizar con los datos</button>
         <button class="btn" id="pdf" disabled>Descargar PDF</button>
@@ -155,9 +156,9 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261211e"></script>
-<script src="core.js?v=20261211e"></script>
-<script src="deckhtml.js?v=20261211e"></script>
+<script src="assets.js?v=20261211f"></script>
+<script src="core.js?v=20261211f"></script>
+<script src="deckhtml.js?v=20261211f"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
@@ -260,6 +261,7 @@ $('deck').addEventListener('input', () => { touched = true; });
 // Mover y redimensionar fotos en la vista previa
 let drag = null, selImg = null;
 const selectImg = b => { if (selImg && selImg !== b) selImg.classList.remove('sel'); selImg = b; if (b) b.classList.add('sel'); };
+$('deck').addEventListener('click', e => { const ph = e.target.closest('.ph'); if (ph) $(ph.dataset.ph === 'tr' ? 'fimgTR' : 'fimg').click(); });
 $('deck').addEventListener('pointerdown', e => {
   const b = e.target.closest('.mv');
   selectImg(b); if (!b) return;
