@@ -27,9 +27,9 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 | 4 · Requerimientos | Área / Cálculos | Área B3 (texto), Cálculos C47 |
 | 5 · Tamaño del sistema | Cálculos / Liquidación / Capex completo | D2, H3, D8; D2, D3, D6:E29, F32, F37, F38; B9:F16 |
 | 6 · Factura | Resumen | E12:Q17 (fila 14 desde F) |
-| 7 · Valor de la planta | SIGO | A4:E12, C17:F20 |
+| 7 · Valor de la planta | SIGO | tablas «DETALLE» y «Flujo de caja», ubicadas por sus títulos |
 | 8 · Indicadores | Capital propio / A O&M / Prestamo 5 años | G49:Z52, B61, B64:D67; fila 3; L7, D5, D6 |
-| 9 · Beneficios tributarios | Capex completo | P174, P175, P176 |
+| 9 · Beneficios tributarios | SIGO | fila «Total general» de la tabla dinámica: IVA = Suma PV IVA incluido − Suma PV antes IVA; renta = antes de IVA ÷ 2; depreciación = antes de IVA ÷ 5 |
 
 ## Uso fuera de claude.ai
 

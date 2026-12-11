@@ -22,7 +22,10 @@ function makeReader(wb) {
   const num = (name, addr) => { const x = v(name, addr); return typeof x === 'number' && isFinite(x) ? x : (x != null && !isNaN(parseFloat(x)) ? parseFloat(x) : null); };
   const row = (name, r, c1, c2) => { const out = []; for (let c = XLSX.utils.decode_col(c1); c <= XLSX.utils.decode_col(c2); c++) out.push(v(name, XLSX.utils.encode_col(c) + r)); return out; };
   const col = (name, c, r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push(v(name, c + r)); return out; };
-  return { v, num, row, col, missing };
+  const cells = name => { const s = sh(name); if (!s) return []; return Object.keys(s).filter(k => k[0] !== '!').map(k => { const d = XLSX.utils.decode_cell(k); return { r: d.r, c: d.c, v: s[k].v }; }); };
+  const at = (name, r, c) => v(name, XLSX.utils.encode_cell({ r, c }));
+  const atn = (name, r, c) => { const x = at(name, r, c); return typeof x === 'number' && isFinite(x) ? x : null; };
+  return { v, num, row, col, cells, at, atn, missing };
 }
 
 const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
@@ -80,17 +83,39 @@ function extract(wb) {
     futura: R.row('Resumen', 14, 'F', 'R').map(n0),
     ahorro: R.row('Resumen', 17, 'E', 'Q').map(n0),
   };
-  // Diapositiva 7 — SIGO
-  D.s7 = { detalle: [], flujo: [] };
-  for (let r = 4; r <= 11; r++) {
-    const l = R.v('SIGO', 'A' + r);
-    if (l) D.s7.detalle.push([String(l), n0(R.num('SIGO', 'D' + r)), n0(R.num('SIGO', 'E' + r))]);
+  // Diapositiva 7 y 9 — SIGO. Las tablas se ubican por sus títulos, no por su posición.
+  const sg = R.cells('SIGO');
+  const lab = (re, f = () => true) => sg.filter(x => typeof x.v === 'string' && re.test(norm(x.v)) && f(x)).sort((a, b) => a.r - b.r || a.c - b.c)[0];
+  const hDet = lab(/^detalle$/);
+  const colAntes = lab(/^pv antes (de )?iva$/), colIva = lab(/^pv iva incluido$/);
+  const sumAntes = lab(/^suma de pv antes (de )?iva$/), sumIva = lab(/^suma de pv iva incluido$/);
+  D.s7 = { detalle: [], flujo: [], total: [0, 0] };
+  let totRow = null;
+  if (hDet) {
+    const cA = (colAntes || sumAntes || {}).c, cI = (colIva || sumIva || {}).c;
+    for (let r = hDet.r + 1; r < hDet.r + 60; r++) {
+      const l = R.at('SIGO', r, hDet.c);
+      if (l == null || l === '') { if (D.s7.detalle.length) break; else continue; }
+      if (/^total/.test(norm(l))) { totRow = r; D.s7.total = [n0(R.atn('SIGO', r, cA)), n0(R.atn('SIGO', r, cI))]; break; }
+      D.s7.detalle.push([String(l), n0(R.atn('SIGO', r, cA)), n0(R.atn('SIGO', r, cI))]);
+    }
   }
-  D.s7.total = [n0(R.num('SIGO', 'D12')), n0(R.num('SIGO', 'E12'))];
-  for (let r = 17; r <= 20; r++) {
-    const l = R.v('SIGO', 'C' + r);
-    if (l) D.s7.flujo.push([String(l).trim(), n0(R.num('SIGO', 'D' + r)), n0(R.num('SIGO', 'E' + r)), n0(R.num('SIGO', 'F' + r))]);
+  const hFl = lab(/^flujo de caja$/);
+  if (hFl) {
+    const inRow = re => (sg.find(x => x.r === hFl.r && typeof x.v === 'string' && re.test(norm(x.v))) || {}).c;
+    const cP = inRow(/^porcentaje$/), cVA = inRow(/^valor antes (de )?iva$/), cVC = inRow(/^valor con iva$/);
+    for (let r = hFl.r + 1; r < hFl.r + 20; r++) {
+      const l = R.at('SIGO', r, hFl.c);
+      if (l == null || l === '' || /^total/.test(norm(l))) break;
+      D.s7.flujo.push([String(l).trim(), n0(R.atn('SIGO', r, cP)), n0(R.atn('SIGO', r, cVA)), n0(R.atn('SIGO', r, cVC))]);
+    }
   }
+  // Beneficios tributarios: fila "Total general" de la tabla dinámica (Suma de PV ...)
+  const pivA = totRow != null && sumAntes ? R.atn('SIGO', totRow, sumAntes.c) : null;
+  const pivI = totRow != null && sumIva ? R.atn('SIGO', totRow, sumIva.c) : null;
+  const baseAntes = pivA != null ? pivA : D.s7.total[0];
+  const baseIva = pivI != null ? pivI : D.s7.total[1];
+  D.s9 = { iva: baseIva - baseAntes, renta: baseAntes / 2, dep: baseAntes / 5, upme: '$1.566.000 iva incluido' };
   // Diapositiva 8 — Capital propio, A O&M, Préstamo 5 años
   const anios = R.row('Capital propio', 49, 'G', 'Z'), acum = R.row('Capital propio', 52, 'G', 'Z');
   D.s8 = { anios: [], acum: [] };
@@ -110,8 +135,6 @@ function extract(wb) {
   D.s8.cuota = R.num('Prestamo 5 años', 'L7') || R.num('Prestamo 5 años', 'H4');
   const plazo = R.num('Prestamo 5 años', 'D6'), tasa = R.num('Prestamo 5 años', 'D5');
   D.s8.condiciones = `${plazo || 5} años, Tasa ${tasa != null ? +(tasa * 100).toFixed(2) : 17}% E.A.`;
-  // Diapositiva 9 — Capex completo
-  D.s9 = { iva: R.num('Capex completo', 'P174'), renta: R.num('Capex completo', 'P175'), dep: R.num('Capex completo', 'P176'), upme: '$1.566.000 iva incluido' };
   D.missing = [...R.missing];
   return D;
 }
