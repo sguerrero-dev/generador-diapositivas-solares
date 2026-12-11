@@ -152,7 +152,11 @@ function extract(wb) {
   } else {
     D.s9 = { iva: D.s7.total[1] - D.s7.total[0], renta: D.s7.total[0] / 2, dep: D.s7.total[0] / 5, fuente: 'tabla de precios de SIGO' };
   }
-  D.s9.upme = '$1.566.000 iva incluido';
+  // Costo del trámite UPME: tabla «Trámites UPME» por rango de inversión (MCOP, precio de venta antes de IVA).
+  // El valor de la tabla está en millones (× 1.000.000); el primer rango (10 a 40) va en $800.000.
+  D.s9.upmeTabla = upmeTabla(R);
+  D.s9.upmeVal = upmeCosto(D.s7.total[0], D.s9.upmeTabla.tramos);
+  D.s9.upme = D.s9.upmeVal ? '$' + new Intl.NumberFormat('es-CO').format(D.s9.upmeVal) + ' iva incluido' : '';
   // Diapositiva 8 — Capital propio, A O&M, Préstamo 5 años
   const anios = R.row('Capital propio', 49, 'G', 'Z'), acum = R.row('Capital propio', 52, 'G', 'Z');
   D.s8 = { anios: [], acum: [] };
@@ -551,5 +555,33 @@ const CONSIDERACIONES = [
   'Planta solar on-grid (con inversor hibrido compatible con baterías), sin embargo la planta operara siempre y cuando se encuentre en sincronismo con la red eléctrica. En caso de falla de la red eléctrica, no entrega energía porque no tiene baterías.',
   'No se encuentran incluidos trabajos de independización de la medida de zonas comunes, en caso de requerirse',
 ];
+
+
+const UPME_DEF = [[10, 40, 0.5], [41, 80, 1.3], [81, 150, 1.5], [151, 230, 1.6], [231, 300, 1.9], [301, 350, 2.1], [351, 400, 2.2]];
+function upmeTabla(R) {
+  for (const name of SHEETS) {
+    const cs = R.cells(name); if (!cs.length) continue;
+    const at = {}; cs.forEach(x => { at[x.r + ',' + x.c] = x.v; });
+    for (const h of cs.filter(x => typeof x.v === 'string' && /tr[aá]mites?\s*(ante\s*(la\s*)?)?upme/i.test(x.v))) {
+      const tramos = [];
+      for (let r = h.r + 1; r <= h.r + 16; r++) {
+        const row = cs.filter(x => x.r === r).sort((a, b) => a.c - b.c);
+        const ia = row.findIndex(x => typeof x.v === 'string' && /^\s*a\s*$/i.test(x.v));
+        if (ia < 0) { if (tramos.length) break; continue; }
+        const lo = row.slice(0, ia).reverse().find(x => typeof x.v === 'number'), rest = row.slice(ia + 1).filter(x => typeof x.v === 'number');
+        if (lo && rest.length >= 2 && rest[0].v > lo.v) tramos.push([lo.v, rest[0].v, rest[1].v]);
+        else if (tramos.length) break;
+      }
+      if (tramos.length >= 2) return { tramos, fuente: `${name} · tabla Trámites UPME` };
+    }
+  }
+  return { tramos: UPME_DEF, fuente: 'tabla Trámites UPME (valores por defecto)' };
+}
+function upmeCosto(inversion, tramos) {
+  if (!(inversion > 0) || !tramos.length) return 0;
+  const m = inversion / 1e6, t = [...tramos].sort((a, b) => a[0] - b[0]);
+  let i = t.findIndex(x => m <= x[1]); if (i < 0) i = t.length - 1;
+  return i === 0 ? 800000 : Math.round(t[i][2] * 1e6);
+}
 
 if (typeof module !== 'undefined') module.exports = { SHEETS, sheetNamesToRead, extract, build, fmt, money };
