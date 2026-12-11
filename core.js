@@ -67,25 +67,31 @@ function extract(wb) {
   const req = R.num('Cálculos', 'C47');
   D.s4 = { areaReq: req != null ? Math.round(req) : null, areaDisp: m ? Math.round(parseFloat(m[1].replace(',', '.'))) : (req != null ? Math.round(req) : null), nota: txt };
   // Diapositiva 5 — Cálculos y Liquidación
-  let inv = '';
-  for (let r = 9; r <= 16; r++) {
+  // Inversores de «Equipos principales» con cantidad > 0, una línea por cada uno
+  const invs = [];
+  for (let r = 9; r <= 20; r++) {
     const d = String(R.v('Capex completo', 'B' + r) || ''), q = R.num('Capex completo', 'F' + r);
     if (/inversor/i.test(d) && q > 0) {
-      const kw = (d.match(/(\d+[.,]?\d*)\s*kw/i) || [])[1], vac = (d.match(/(\d+)\s*v/i) || [])[1];
-      const marca = /goodwe/i.test(d) ? 'GoodWe' : '';
-      const tipo = /on\s*grid/i.test(d) ? 'on grid ' : /h[ií]brid/i.test(d) ? 'híbrido ' : '';
-      inv += (inv ? ', ' : '') + `${q} Inv ${tipo}${vac ? vac + 'V ' : ''}${kw ? kw + 'kw ' : ''}${marca}`.trim();
+      const kw = (d.match(/(\d+[.,]?\d*)\s*kw/i) || [])[1];
+      const fase = /trif[aá]sic|3f|3 ?fases/i.test(d) ? '3F ' : /monof[aá]sic|1f/i.test(d) ? '1F ' : '';
+      const tipo = /h[ií]brid/i.test(d) ? 'Híbrido' : /off ?grid/i.test(d) ? 'Off Grid' : 'On Grid';
+      const marca = (d.match(/goodwe|growatt|huawei|fronius|deye|sma\b|solis|victron/i) || [''])[0].replace(/goodwe/i, 'GoodWe').replace(/growatt/i, 'Growatt').replace(/huawei/i, 'Huawei').replace(/fronius/i, 'Fronius').replace(/deye/i, 'Deye').replace(/solis/i, 'Solis').replace(/victron/i, 'Victron');
+      invs.push(`${q} Inversor ${tipo} ${fase}${kw ? kw.replace('.', ',') + ' kW ' : ''}${marca}`.replace(/\s+/g, ' ').trim());
     }
   }
+  const inv = invs.join(' / ');
   D.s5 = {
     np: R.num('Cálculos', 'D2'), pm: R.num('Cálculos', 'H3'), potencia: R.num('Cálculos', 'D8'),
-    inversor: inv || '1 Inversor',
-    produccion: R.num('Liquidación', 'D2'), consumo: R.num('Liquidación', 'D3'),
+    inversor: inv || '1 Inversor On Grid',
+    produccion: R.num('Liquidación', 'D2'), consumo: R.num('Liquidación', 'D3'), cubrimiento: R.num('Liquidación', 'F2'),
     horaConsumo: R.col('Liquidación', 'D', 6, 29).map(n0), horaProd: R.col('Liquidación', 'E', 6, 29).map(n0),
     importada: R.num('Liquidación', 'F37'), importadaPct: R.num('Liquidación', 'H37'),
     excedentes: R.num('Liquidación', 'F32'), excedentesPct: R.num('Liquidación', 'H32'),
     autoconsumo: R.num('Liquidación', 'F38'), autoconsumoPct: R.num('Liquidación', 'H38'),
   };
+  if (!(D.s5.cubrimiento > 0) && D.s5.consumo) D.s5.cubrimiento = D.s5.produccion / D.s5.consumo;
+  D.s5.anual = (D.s5.produccion || 0) * 12;
+  D.s5.co2 = D.s5.anual * 0.64 / 1000; // toneladas/año con factor 0,64 kg CO2/kWh
   // Diapositiva 6 — Resumen (factura)
   D.s6 = {
     meses: R.row('Resumen', 12, 'E', 'Q').map(mesLabel),
@@ -170,7 +176,8 @@ function extract(wb) {
   const pr = R.cells('Prestamo 5 años');
   const byLabel = re => { const l = pr.filter(x => typeof x.v === 'string' && re.test(norm(x.v))).sort((a, b) => a.r - b.r || a.c - b.c)[0]; if (!l) return null;
     const n = pr.filter(x => x.r === l.r && x.c > l.c && typeof x.v === 'number').sort((a, b) => a.c - b.c)[0]; return n ? n.v : null; };
-  D.s8.cuota = byLabel(/^pago mensual$/) || R.num('Prestamo 5 años', 'H4');
+  // Cuota con seguros: fila «Total» del cuadro de amortización (primer mes); si no existe, el pago mensual
+  D.s8.cuota = byLabel(/^total$/) || byLabel(/cuota total con seguros/) || byLabel(/^pago mensual$/) || R.num('Prestamo 5 años', 'L7');
   const plazo = byLabel(/periodo del prestamo/) || R.num('Prestamo 5 años', 'D6'), tasa = byLabel(/tasa de interes/) || R.num('Prestamo 5 años', 'D5');
   D.s8.condiciones = `${plazo || 5} años, Tasa ${tasa != null ? +(tasa * 100).toFixed(2) : 17}% E.A.`;
   // Indicadores con financiamiento — hoja «Análisis cliente financiamiento», todo por etiquetas
@@ -319,25 +326,39 @@ function build(D, opts) {
 
   // 5 · Tamaño del sistema
   s = pptx.addSlide(); s.background = { color: C.white };
-  s.addShape('rect', { x: 0, y: 0, w: 0.55, h: H, fill: { color: C.navy } });
-  title(s, 'Tamaño del Sistema', { x: 0.75, y: 0.4, fontSize: 32, charSpacing: 8, color: C.deep });
-  const t5 = (runs, y, h = 0.4) => s.addText(runs, { x: 1.5, y, w: 4.3, h, fontFace: FB, fontSize: 13, color: C.ink, margin: 0 });
-  t5(`${fmt(D.s5.np)} Paneles ${fmt(D.s5.pm)}W,`, 2.6); t5(D.s5.inversor, 3.0);
-  t5([{ text: 'Potencia:  ' }, { text: `${fmt(D.s5.potencia)} Wp`, options: { bold: true } }], 3.65);
-  t5('Promedio producción:', 4.0); t5([{ text: kwh(D.s5.produccion), options: { bold: true } }], 4.35);
-  t5('Promedio consumo red (ACTUAL)', 5.6); s.addText(kwh(D.s5.consumo), { x: 1.5, y: 5.95, w: 4.3, h: 0.4, fontFace: FB, fontSize: 13, bold: true, color: C.ink, margin: 0 });
+  s.addShape('rect', { x: 0, y: 0, w: 1.09, h: H, fill: { color: C.navy } });
+  title(s, 'Tamaño del Sistema', { x: 1.32, y: 0.3, w: 9.4, h: 1.2, fontSize: 40, charSpacing: 8, color: C.deep });
+  img(s, 'logo_green', 10.75, 0.28, 2.22, 0.59);
+  img(s, 'ic_sol', 1.54, 2.47, 1.0, 1.0);
+  img(s, 'ic_torre', 1.54, 4.87, 1.0, 1.0);
+  const kwpTxt = (D.s5.potencia / 1000).toLocaleString('es-CO', { maximumFractionDigits: 1 });
+  const L = (t, b) => ({ text: t, options: { bold: !!b, breakLine: true } });
+  s.addText([
+    L(`${fmt(D.s5.np)} Paneles ${fmt(D.s5.pm)} W,`),
+    ...String(D.s5.inversor || '').split(/\s*\/\s*/).filter(Boolean).map(t => L(t)),
+    L(`${kwpTxt} kWp`),
+    L('Promedio producción:'), L(`${fmt(D.s5.produccion)} kWh-mes`),
+    L(`Excedentes:  ${fmt(D.s5.excedentes)} kWh-mes`),
+    L(`Autoconsumo: ${fmt(D.s5.autoconsumo)} kWh-mes`),
+  ], { x: 2.75, y: 2.15, w: 4.1, h: 2.7, fontFace: FB, fontSize: 14, color: C.ink, margin: 0, valign: 'top', paraSpaceAfter: 3 });
+  s.addText([L('Promedio consumo red :'), L(`${fmt(D.s5.consumo)} kWh-mes`), L('Importación futura:'), { text: `${fmt(D.s5.importada)} kWh-mes` }],
+    { x: 2.75, y: 5.05, w: 4.1, h: 1.9, fontFace: FB, fontSize: 14, color: C.ink, margin: 0, valign: 'top', paraSpaceAfter: 3 });
   const hrs = Array.from({ length: 24 }, (_, i) => String(i + 1));
-  s.addShape('rect', { x: 5.95, y: 2.55, w: 5.65, h: 3.2, fill: { color: 'D9D9D9' } });
+  s.addShape('rect', { x: 6.89, y: 2.15, w: 6.07, h: 3.07, fill: { color: 'E7E7E7' } });
   s.addChart('area', [
     { name: 'Consumo horario', labels: hrs, values: D.s5.horaConsumo },
     { name: 'Producción Horaria', labels: hrs, values: D.s5.horaProd },
-  ], { x: 5.95, y: 2.55, w: 5.65, h: 3.2, chartColors: [C.navy, C.bar], chartColorsOpacity: 90, showTitle: true, title: 'Funcionamiento Sistema Solar', titleFontSize: 12, titleColor: '404040', titleBold: true, showLegend: true, legendPos: 'b', legendFontSize: 7, valAxisLabelFontSize: 7, catAxisLabelFontSize: 7, valAxisLabelFormatCode: '0.0', valGridLine: { style: 'none' }, plotArea: { fill: { color: 'D9D9D9' } } });
-  const call = (t, x, y, w, col = C.navy) => s.addText(t, { x, y, w, h: 0.5, fontFace: FB, fontSize: 8, color: col, margin: 0 });
-  call(`Energia Importada\n${fmt(D.s5.importada)}  kWh-mes\n(${pct(D.s5.importadaPct)})`, 6.45, 2.95, 1.3);
-  call(`Excedentes\n${fmt(D.s5.excedentes)} kWh-mes\n(${pct(D.s5.excedentesPct)})`, 8.4, 2.85, 1.3);
-  call(`Autoconsumo\n${fmt(D.s5.autoconsumo)} kWh-mes\n(${pct(D.s5.autoconsumoPct)})`, 10.2, 4.15, 1.2, C.white);
-  s.addText('EL SISTEMA ON GRID ESTARA CONECTADO Y SERA\nDEPENDIENTE AL OPERADOR DE RED', { x: 5.95, y: 5.85, w: 5.65, h: 0.5, fontFace: FB, fontSize: 10, color: C.ink, align: 'center', margin: 0 });
-  img(s, 'logo_green', 10.5, 6.75, 1.6, 0.35);
+  ], { x: 6.89, y: 2.15, w: 6.07, h: 3.07, chartColors: [C.navy, C.bar], chartColorsOpacity: 90, showTitle: true, title: 'Funcionamiento Sistema Solar', titleFontSize: 13, titleColor: '262626', titleBold: true, showLegend: true, legendPos: 'b', legendFontSize: 8, valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, valAxisLabelFormatCode: '#,##0', valGridLine: { style: 'none' }, plotArea: { fill: { color: 'E7E7E7' } } });
+  const call = (t, x, y, w, col = '262626') => s.addText(t, { x, y, w, h: 0.55, fontFace: FB, fontSize: 9, color: col, margin: 0 });
+  call(`Energia Importada\n${fmt(D.s5.importada)} kWh-mes\n(${pct(D.s5.importadaPct)})`, 7.6, 2.55, 1.5);
+  call(`Excedentes\n${fmt(D.s5.excedentes)}  kWh-mes\n(${pct(D.s5.excedentesPct)})`, 10.3, 2.45, 1.4);
+  call(`Autoconsumo\n${fmt(D.s5.autoconsumo)} kWh-mes\n(${pct(D.s5.autoconsumoPct)})`, 11.35, 3.25, 1.5);
+  s.addText('Nota: Para el cálculo de excedentes se asume una curva de carga donde los mayores consumos se dan en el día. Los valores reales de exportación /importación y autoconsumo dependerán del perfil de consumo del edificio.', { x: 6.89, y: 5.45, w: 6.07, h: 0.75, fontFace: FB, fontSize: 9.5, color: C.ink, margin: 0 });
+  s.addText([
+    { text: 'Producción anual estimada: ' }, { text: `${fmt(D.s5.anual)} kWh-año`, options: { bold: true, breakLine: true } },
+    { text: 'Cubrimiento del consumo: ' }, { text: pct(D.s5.cubrimiento), options: { bold: true, breakLine: true } },
+    { text: 'Reducción CO2: ' }, { text: `${fmt(D.s5.co2)} Ton/año`, options: { bold: true } },
+  ], { x: 6.89, y: 6.28, w: 6.1, h: 1.05, fontFace: FB, fontSize: 14, color: '000000', margin: 0, valign: 'top' });
 
   // 6 · Factura de energía
   s = pptx.addSlide(); s.background = { color: C.white };
