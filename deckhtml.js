@@ -35,8 +35,11 @@ class HtmlSlide {
   }
 
   addImage(o) {
-    const i = el('img', box(o) + `object-fit:fill;${o.transparency ? 'opacity:' + (1 - o.transparency / 100) + ';' : ''}`, this.root);
+    // Caja movible y redimensionable: la imagen la llena y el asa de la esquina cambia el tamaño.
+    const b = el('div', box(o) + 'touch-action:none;', this.root); b.className = 'mv';
+    const i = el('img', `display:block;width:100%;height:100%;object-fit:fill;pointer-events:none;${o.transparency ? 'opacity:' + (1 - o.transparency / 100) + ';' : ''}`, b);
     i.src = o.data.startsWith('data:') ? o.data : 'data:' + o.data; i.alt = ''; i.draggable = false;
+    el('div', '', b).className = 'h';
   }
 
   _runs(t, o, e) {

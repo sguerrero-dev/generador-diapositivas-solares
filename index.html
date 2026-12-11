@@ -72,6 +72,10 @@ legend{font:600 14px Montserrat,sans-serif;padding:0 6px;color:var(--g2)}
 td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 #shot{position:fixed;left:-20000px;top:0}
 #shot .ed{box-shadow:none!important;background:none}
+.mv{cursor:move}.mv:hover{outline:2px dashed #9fc46a}.mv.sel{outline:3px solid #9fc46a}
+.mv .h{position:absolute;right:-12px;bottom:-12px;width:26px;height:26px;border-radius:50%;background:#fff;border:3px solid #31674A;cursor:nwse-resize;display:none;box-shadow:0 1px 4px #0005}
+.mv:hover .h,.mv.sel .h{display:block}
+#shot .mv{outline:none!important}#shot .h{display:none!important}
 </style>
 <main>
   <section class="step" id="st1">
@@ -119,7 +123,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
     <div class="num">4</div>
     <div>
       <h2>Retoca las diapositivas</h2>
-      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso borra los retoques hechos a mano). Los retoques de aquí van al PDF; el PowerPoint sale con los datos del paso 3 y se edita en PowerPoint.</p>
+      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Las fotos y logos se mueven arrastrándolos y se agrandan o achican con el círculo de la esquina (mantiene la proporción; con Mayús se estira libre). Con una foto seleccionada, las flechas la mueven y + / − cambian su tamaño. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso borra los retoques hechos a mano). Los retoques de aquí van al PDF; el PowerPoint sale con los datos del paso 3 y se edita en PowerPoint.</p>
       <div class="bar">
         <button class="btn sec" id="refresh" disabled>Actualizar con los datos</button>
         <button class="btn" id="pdf" disabled>Descargar PDF</button>
@@ -227,6 +231,40 @@ function preview() {
   touched = false; fit();
 }
 $('deck').addEventListener('input', () => { touched = true; });
+// Mover y redimensionar fotos en la vista previa
+let drag = null, selImg = null;
+const selectImg = b => { if (selImg && selImg !== b) selImg.classList.remove('sel'); selImg = b; if (b) b.classList.add('sel'); };
+$('deck').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.mv');
+  selectImg(b); if (!b) return;
+  e.preventDefault();
+  const sc = b.closest('.slidewrap').clientWidth / 1280;
+  drag = { b, sc, x: e.clientX, y: e.clientY, l: b.offsetLeft, t: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, rs: e.target.classList.contains('h') };
+  b.setPointerCapture(e.pointerId);
+});
+$('deck').addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = (e.clientX - drag.x) / drag.sc, dy = (e.clientY - drag.y) / drag.sc, st = drag.b.style;
+  if (drag.rs) {
+    const w = Math.max(24, drag.w + dx), h = e.shiftKey ? Math.max(24, drag.h + dy) : w * drag.h / drag.w;
+    st.width = w + 'px'; st.height = h + 'px';
+  } else { st.left = (drag.l + dx) + 'px'; st.top = (drag.t + dy) + 'px'; }
+});
+const endDrag = () => { if (drag) { touched = true; drag = null; } };
+$('deck').addEventListener('pointerup', endDrag);
+$('deck').addEventListener('pointercancel', endDrag);
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#deck')) selectImg(null); });
+document.addEventListener('keydown', e => {
+  if (!selImg || !document.contains(selImg) || e.target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const st = selImg.style, step = e.shiftKey ? 10 : 2, k = e.key;
+  const L = selImg.offsetLeft, T = selImg.offsetTop, W = selImg.offsetWidth, H = selImg.offsetHeight;
+  if (k === 'ArrowLeft') st.left = (L - step) + 'px'; else if (k === 'ArrowRight') st.left = (L + step) + 'px';
+  else if (k === 'ArrowUp') st.top = (T - step) + 'px'; else if (k === 'ArrowDown') st.top = (T + step) + 'px';
+  else if (k === '+' || k === '=' || k === '-') { const f = k === '-' ? 0.95 : 1.05; st.width = W * f + 'px'; st.height = H * f + 'px'; st.left = (L - (W * f - W) / 2) + 'px'; st.top = (T - (H * f - H) / 2) + 'px'; }
+  else if (k === 'Escape') { selectImg(null); return; }
+  else return;
+  e.preventDefault(); touched = true;
+});
 $('refresh').addEventListener('click', () => { preview(); $('m4').className = 'msg'; $('m4').textContent = 'Vista previa actualizada con los datos del paso 3.'; });
 ['sistema', 'cliente', 'ubicacion'].forEach(id => $(id).addEventListener('change', () => { if (!touched) preview(); }));
 
