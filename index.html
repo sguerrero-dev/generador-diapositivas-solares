@@ -33,10 +33,10 @@ header p{margin:10px 0 0;max-width:62ch;color:#e4eae0}
 @media(max-width:700px){.strip{grid-template-columns:repeat(4,minmax(0,1fr))}.sl{font-size:10px}}
 </style>
 <header>
-  <h1>Del Excel al análisis conceptual en PowerPoint</h1>
-  <p>Sube el Excel de análisis económico (con la estructura de siempre), revisa lo que se leyó, carga la foto del área, retoca las diapositivas aquí mismo y descárgalas en PDF o en PowerPoint editable.</p>
+  <h1>Del Excel a la propuesta: PowerPoint y Word</h1>
+  <p>Sube una vez el Excel de análisis económico. Luego trabaja en dos editores separados: el de PowerPoint (análisis conceptual) y el de Word (cotización). Cada uno se edita y se descarga por su lado.</p>
   <div class="strip" id="strip"></div>
-  <nav class="toplinks"><a href="#st1">Diapositivas</a><a href="#cot">Cotización</a></nav>
+
 </header>
 
 <style>
@@ -92,7 +92,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 .qtot{margin-left:auto;border-collapse:collapse;font-size:12px}.qtot th{text-align:right;padding:2px 18px;font-weight:600}.qtot td{text-align:right;padding:2px 4px;min-width:130px}.qgt th,.qgt td{background:#e5e5e5}
 .qpage[contenteditable]{outline:none}.qpage[contenteditable]:focus-within{box-shadow:0 0 0 2px #9fc46a,0 6px 18px #0000001f}
 textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;min-height:88px;resize:vertical}
-.toplinks{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}.toplinks a{color:#fff;font-weight:600;border:1px solid #ffffff66;border-radius:999px;padding:8px 14px;text-decoration:none}.toplinks a:hover{background:#ffffff22}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:2px solid var(--line);margin:4px 0 22px}.tab{font:600 16px Inter,system-ui,sans-serif;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:12px 18px 10px;color:var(--mut);cursor:pointer}.tab small{display:block;font-weight:400;font-size:12px}.tab[aria-selected=true]{color:var(--g);border-bottom-color:var(--g)}.tab:hover{color:var(--g)}.tab:focus-visible{outline:2px solid var(--g);outline-offset:2px}.panel{display:grid;gap:inherit}.panel[hidden]{display:none}
 .ph{cursor:pointer}.ph:hover{background:#9fc46a33}
 </style>
 <main>
@@ -110,6 +110,11 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
     </div>
   </section>
 
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tabPPT" aria-selected="true" aria-controls="pPPT">Editor PowerPoint <small>análisis conceptual</small></button>
+    <button class="tab" role="tab" id="tabWord" aria-selected="false" aria-controls="pWord">Editor Word <small>cotización</small></button>
+  </div>
+  <div class="panel" id="pPPT" role="tabpanel" aria-labelledby="tabPPT">
   <section class="step off" id="st2">
     <div class="num">2</div>
     <div>
@@ -157,7 +162,7 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
     <div class="num">4</div>
     <div>
       <h2>Retoca las diapositivas</h2>
-      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Para poner la foto del área o la captura del TR, haz clic en su recuadro gris. Las fotos y logos se mueven arrastrándolos y se agrandan o achican con el círculo de la esquina (mantiene la proporción; con Mayús se estira libre). Con una foto seleccionada, las flechas la mueven y + / − cambian su tamaño. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso borra los retoques hechos a mano). Los retoques de aquí van al PDF; el PowerPoint sale con los datos del paso 3 y se edita en PowerPoint.</p>
+      <p class="hint">Haz clic en cualquier texto o celda de tabla para cambiarlo. Para poner la foto del área o la captura del TR, haz clic en su recuadro gris. Las fotos y logos se mueven arrastrándolos y se agrandan o achican con el círculo de la esquina (mantiene la proporción; con Mayús se estira libre). Con una foto seleccionada, las flechas la mueven y + / − cambian su tamaño. Lo que cambies aquí sale tanto en el PowerPoint como en el PDF. Si corriges valores en el paso 3, pulsa «Actualizar con los datos» (eso vuelve a armar las diapositivas y borra los retoques hechos a mano).</p>
       <div class="bar">
         <button class="btn sec" id="refresh" disabled>Actualizar con los datos</button>
         <button class="btn" id="pdf" disabled>Descargar PDF</button>
@@ -167,10 +172,12 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
       <div id="deck"><p class="hint">La vista previa aparece cuando subas el Excel.</p></div>
     </div>
   </section>
+  </div>
+  <div class="panel" id="pWord" role="tabpanel" aria-labelledby="tabWord" hidden>
   <section class="step off" id="cot">
-    <div class="num">5</div>
+    <div class="num">2</div>
     <div>
-      <h2>Cotización</h2>
+      <h2>Cotización en Word</h2>
       <p class="hint">Se arma con el mismo Excel. Lo que va en negrilla en el documento cambia por proyecto: sale del Excel o de estos campos; el resto es el texto fijo de Salva Energy. Puedes editar cualquier parte del documento haciendo clic en él antes de descargarlo.</p>
       <fieldset><legend>Datos del cliente</legend><div class="grid">
         <label class="f">No. de cotización<input class="t" id="qNumero" placeholder="C-1-___"></label>
@@ -197,22 +204,23 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
       </div></fieldset>
       <div class="bar">
         <button class="btn sec" id="qRefresh" disabled>Actualizar cotización</button>
-        <button class="btn" id="qPdf" disabled>Descargar cotización en PDF</button>
         <button class="btn" id="qDocx" disabled>Descargar cotización en Word</button>
+        <button class="btn sec" id="qPdf" disabled>Descargar en PDF</button>
       </div>
       <p class="msg" id="mq"></p>
       <div class="qwrap"><div id="qdoc"><p class="hint">La cotización aparece cuando subas el Excel.</p></div></div>
     </div>
   </section>
+  </div>
   <div id="shot" aria-hidden="true"></div>
 </main>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261214e"></script>
-<script src="core.js?v=20261214e"></script>
-<script src="deckhtml.js?v=20261214e"></script>
-<script src="cotizacion.js?v=20261214e"></script>
+<script src="assets.js?v=20261214g"></script>
+<script src="core.js?v=20261214g"></script>
+<script src="deckhtml.js?v=20261214g"></script>
+<script src="cotizacion.js?v=20261214g"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -289,6 +297,17 @@ function nuevoCliente() {
 }
 // que el navegador no rellene los campos con datos de otra sesión
 document.querySelectorAll('input:not([type=file]):not([type=checkbox]), textarea').forEach(i => i.setAttribute('autocomplete', 'off'));
+// Dos editores separados: PowerPoint (diapositivas) y Word (cotización). El Excel de arriba alimenta a los dos.
+let qDirty = false;
+function showTab(w) {
+  const word = w === 'word';
+  $('pPPT').hidden = word; $('pWord').hidden = !word; $('strip').style.display = word ? 'none' : '';
+  $('tabPPT').setAttribute('aria-selected', String(!word)); $('tabWord').setAttribute('aria-selected', String(word));
+  if (word) { if (qDirty && D) { qDirty = false; quoteRender(); } } else fit();
+  try { history.replaceState(null, '', word ? '#word' : '#powerpoint'); } catch (e) {}
+}
+$('tabPPT').addEventListener('click', () => showTab('ppt'));
+$('tabWord').addEventListener('click', () => showTab('word'));
 $('fx').addEventListener('change', e => e.target.files[0] && loadFile(e.target.files[0]));
 const drop = $('drop');
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -318,6 +337,7 @@ const ro = new ResizeObserver(fit);
 let touched = false;
 $('qdoc').addEventListener('input', () => quoteRecalc($('qdoc')));
 $('qdoc').addEventListener('focusout', () => quoteFormatCells($('qdoc')));
+if (/word|cotiz/i.test(location.hash)) setTimeout(() => showTab('word'));
 let hdeck = null; // vista previa editable: el PowerPoint toma de aquí lo que se haya cambiado
 function preview() {
   if (!D) return;
@@ -428,6 +448,7 @@ function quoteFill() {
 const qv = id => $(id).value.trim();
 function quoteRender() {
   if (!D) return;
+  if ($('pWord').hidden) { qDirty = true; return; } // se arma al abrir el editor de Word (necesita estar visible para repartir páginas)
   const f = { numero: qv('qNumero') || 'C-1-___', para: qv('qPara') || '________', nit: qv('qNit') || '________', fecha: $('qFecha').value, ciudad: qv('qCiudad') || 'Barranquilla',
     saludo: qv('qSaludo') || 'Estimado cliente', ubicacion: qv('qUbic') || 'en ________', operador: qv('qOR') || 'Air-e', kwp: qv('qKwp'), prod: qv('qProd'),
     tipoSistema: qv('qTipo'), paneles: qv('qPaneles'), inversores: $('qInv').value, marcaInv: qv('qMarca'), asesor: qv('qAsesor') || '________', asesorCorreo: qv('qAsCorreo'), asesorTel: qv('qAsTel'), oferta: E && E.oferta };
