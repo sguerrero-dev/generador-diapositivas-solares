@@ -15,7 +15,7 @@ class HtmlSlide {
   get background() { return null; }
 
   addShape(type, o) {
-    const fill = o.fill && o.fill.color ? hex(o.fill.color) : 'transparent';
+    const fill = o.fill && o.fill.color ? (o.fill.transparency ? hex(o.fill.color) + Math.round((100 - o.fill.transparency) * 2.55).toString(16).padStart(2, '0') : hex(o.fill.color)) : 'transparent';
     const ln = o.line || null;
     if (type === 'line') {
       const w = (ln && ln.width ? ln.width : 1) * PT, st = ln && ln.dashType ? 'dashed' : 'solid', c = hex(ln && ln.color);
@@ -30,7 +30,7 @@ class HtmlSlide {
       d.innerHTML = `<path d="M0 0H${W}V${H * 0.55}C${W * 0.75} ${H * 0.05} ${W * 0.3} ${H * 1.05} 0 ${H * 0.75}Z" fill="${fill}"/>`;
       this.root.appendChild(d); return;
     }
-    const rad = type === 'roundRect' ? `border-radius:${(o.rectRadius || 0.1) * PX}px;` : '';
+    const rad = type === 'roundRect' ? `border-radius:${(o.rectRadius || 0.1) * PX}px;` : type === 'ellipse' ? 'border-radius:50%;' : '';
     el('div', box(o) + `background:${fill};box-sizing:border-box;${border}${rad}`, this.root);
   }
 

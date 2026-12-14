@@ -486,14 +486,32 @@ function build(D, opts) {
     img(s, 'icon', 12.25, 6.71, 0.59, 0.62);
   }
 
-  // Garantías
+  // Garantías: una tarjeta por garantía, con los años en grande
   if (inc.gar) {
     s = pptx.addSlide(); s.background = { color: C.white };
     s.addShape('rect', { x: 0, y: 0, w: W, h: 0.92, fill: { color: C.green } });
     s.addText('Garantías', { x: 0.47, y: 0, w: 7, h: 0.92, fontFace: FT, fontSize: 24, bold: true, color: C.lime, charSpacing: 4, valign: 'middle', margin: 0 });
     img(s, 'logo_light', 10.8, 0.17, 2.22, 0.59);
-    s.addText(['Paneles Solares 12 años por defectos de fábrica – 30 años en producción de energía', 'Inversores: 10 años', 'Estructura: 10 años', 'Materiales eléctricos: 2 años', 'Instalación 2 años sin contrato de mantenimiento/ 5 años con suscripción anual del contrato de mantenimiento.']
-      .map((t, i, a) => ({ text: t, options: { breakLine: i < a.length - 1 } })), { x: 1.11, y: 1.27, w: 10.81, h: 4.2, fontFace: FB, fontSize: 16, color: '000000', margin: 0, valign: 'top', paraSpaceAfter: 18 });
+    const G = [
+      ['30', 'años', 'Paneles solares', '30 años en producción de energía\n12 años por defectos de fábrica'],
+      ['10', 'años', 'Inversores', ''],
+      ['10', 'años', 'Estructura', ''],
+      ['2', 'años', 'Materiales eléctricos', ''],
+      ['2 – 5', 'años', 'Instalación', '2 años sin contrato de mantenimiento\n5 años con suscripción anual del contrato de mantenimiento'],
+    ];
+    const card = (g, x, y, w, h) => {
+      s.addShape('roundRect', { x, y, w, h, rectRadius: 0.12, fill: { color: 'F1F6EE' } });
+      s.addShape('rect', { x, y: y + 0.25, w: 0.09, h: h - 0.5, fill: { color: C.green } });
+      s.addText(g[0], { x: x + 0.2, y: y + 0.25, w: 1.75, h: 0.95, fontFace: FT, fontSize: g[0].length > 2 ? 34 : 46, bold: true, color: C.green, align: 'center', valign: 'bottom', margin: 0 });
+      s.addText(g[1], { x: x + 0.2, y: y + 1.2, w: 1.75, h: 0.35, fontFace: FB, fontSize: 14, color: '5B7F6A', align: 'center', valign: 'top', margin: 0 });
+      if (!g[3]) { s.addText(g[2], { x: x + 2.05, y: y + 0.3, w: w - 2.25, h: h - 0.6, fontFace: FB, fontSize: 20, bold: true, color: C.deep, valign: 'middle', margin: 0 }); return; }
+      s.addText(g[2], { x: x + 2.05, y: y + 0.3, w: w - 2.25, h: 0.5, fontFace: FB, fontSize: 18, bold: true, color: C.deep, valign: 'bottom', margin: 0 });
+      s.addText(g[3], { x: x + 2.05, y: y + 0.85, w: w - 2.25, h: h - 1.0, fontFace: FB, fontSize: 13, color: '3A3A3A', valign: 'top', margin: 0, lineSpacingMultiple: 1.1 });
+    };
+    // arriba las dos con detalle (paneles e instalación), abajo las tres cortas
+    const x0 = 0.7, gap = 0.3, wTop = (W - 2 * x0 - gap) / 2, wBot = (W - 2 * x0 - 2 * gap) / 3;
+    [G[0], G[4]].forEach((g, i) => card(g, x0 + i * (wTop + gap), 1.45, wTop, 2.45));
+    [G[1], G[2], G[3]].forEach((g, i) => card(g, x0 + i * (wBot + gap), 4.2, wBot, 2.45));
   }
 
   // 10 · Casos de éxito
@@ -523,13 +541,43 @@ function build(D, opts) {
   s.addShape('rect', { x: 0, y: 7.2, w: W, h: 0.3, fill: { color: C.green } });
   s.addText(CONSIDERACIONES.map(t => ({ text: t, options: { bullet: true } })), { x: 0.6, y: 0.95, w: 12.1, h: 6.1, fontFace: FB, fontSize: 11, color: C.ink, margin: 0, paraSpaceAfter: 5, valign: 'top' });
 
-  // 13 · ¿Por qué SALVA?
-  s = pptx.addSlide(); s.background = { color: C.grey };
-  img(s, 'logo_green', 0.3, 0.25, 1.9, 0.4);
-  s.addText('¿Por qué contratar con\nSALVA?', { x: 0.5, y: 0.9, w: 12.3, h: 2.2, fontFace: FT, fontSize: 48, bold: true, color: '000000', align: 'center', valign: 'middle', charSpacing: 3, margin: 0 });
-  s.addShape('rect', { x: 0, y: 3.9, w: W, h: H - 3.9, fill: { color: C.green } });
-  s.addText('Realizamos una gestión integral a nuestros clientes, guiándolos en acciones claves que le permitan obtener grandes ahorros  y acompañandolos en al mundo del cambio energetico.', { x: 0.3, y: 4.15, w: 5.3, h: 3.1, fontFace: FB, fontSize: 18, color: 'D9D9D9', align: 'center', valign: 'middle', margin: 0 });
-  img(s, 'p13b', 6.0, 4.3, 6.8, 3.1);
+  // 13 · ¿Por qué SALVA ENERGY?: lo que hacemos (izquierda) y en qué se enfocan las soluciones (derecha)
+  s = pptx.addSlide(); s.background = { color: C.white };
+  s.addShape('rect', { x: 0, y: 0, w: W, h: 0.92, fill: { color: C.green } });
+  s.addText('¿Por qué SALVA ENERGY?', { x: 0.47, y: 0, w: 9, h: 0.92, fontFace: FT, fontSize: 24, bold: true, color: C.lime, charSpacing: 4, valign: 'middle', margin: 0 });
+  img(s, 'logo_light', 10.8, 0.17, 2.22, 0.59);
+  s.addText([{ text: 'En ', options: {} }, { text: 'salva energy', options: { bold: true, color: C.green, fontSize: 26 } }, { text: ':', options: {} }],
+    { x: 0.7, y: 1.3, w: 6, h: 0.6, fontFace: FB, fontSize: 20, color: C.ink, valign: 'bottom', margin: 0 });
+  ['Diseñamos soluciones energéticas', 'Gestionamos el proyecto integralmente', 'Nos enfocamos en la ingeniería del proyecto y el retorno de la inversión', 'Gestionamos las garantías con respaldo técnico local', 'Brindamos acompañamiento durante toda la operación']
+    .forEach((t, i) => {
+      const y = 2.2 + i * 0.93;
+      s.addShape('ellipse', { x: 0.7, y: y + 0.06, w: 0.52, h: 0.52, fill: { color: C.green } });
+      s.addText(String(i + 1), { x: 0.7, y: y + 0.06, w: 0.52, h: 0.52, fontFace: FT, fontSize: 15, bold: true, color: C.lime, align: 'center', valign: 'middle', margin: 0 });
+      s.addText(t, { x: 1.45, y, w: 5.2, h: 0.64, fontFace: FB, fontSize: 16, color: C.ink, valign: 'middle', margin: 0 });
+      if (i < 4) s.addShape('line', { x: 1.45, y: y + 0.8, w: 5.1, h: 0, line: { color: 'D9E6D3', width: 0.75 } });
+    });
+  s.addShape('roundRect', { x: 7.15, y: 1.35, w: 5.5, h: 5.55, rectRadius: 0.15, fill: { color: C.green } });
+  s.addText('Por eso diseñamos soluciones enfocadas en:', { x: 7.6, y: 1.65, w: 4.7, h: 0.9, fontFace: FT, fontSize: 18, bold: true, color: C.lime, valign: 'top', margin: 0 });
+  ['Maximizar el ahorro energético.', 'Reducir riesgos durante la construcción.', 'Garantizar la disponibilidad del sistema.', 'Proteger la inversión durante más de 25 años.', 'Asegurar un retorno financiero sostenible.']
+    .forEach((t, i) => {
+      const y = 2.75 + i * 0.8;
+      s.addText('✓', { x: 7.6, y, w: 0.4, h: 0.55, fontFace: FB, fontSize: 20, bold: true, color: C.lime, valign: 'middle', margin: 0 });
+      s.addText(t, { x: 8.1, y, w: 4.25, h: 0.55, fontFace: FB, fontSize: 16, color: C.white, valign: 'middle', margin: 0 });
+    });
+
+  // Nuestra promesa de valor
+  s = pptx.addSlide(); s.background = { color: C.green };
+  s.addShape('ellipse', { x: 8.6, y: 0.9, w: 5.9, h: 5.9, line: { color: C.lime, width: 1.25 } });
+  s.addShape('ellipse', { x: 9.45, y: 1.75, w: 4.2, h: 4.2, fill: { color: C.lime, transparency: 82 } });
+  s.addShape('ellipse', { x: 10.35, y: 2.65, w: 2.4, h: 2.4, fill: { color: C.white } });
+  img(s, 'icon', 10.83, 3.13, 1.44, 1.44);
+  s.addText('NUESTRA PROMESA DE VALOR', { x: 0.8, y: 0.9, w: 7.4, h: 0.45, fontFace: FT, fontSize: 14, bold: true, color: C.lime, charSpacing: 5, margin: 0 });
+  s.addText([{ text: 'En ', options: {} }, { text: 'salva energy', options: { bold: true, color: C.lime } }, { text: ' diseñamos soluciones energéticas que reducen costos, aumentan la confiabilidad y generan valor durante toda la vida útil del proyecto.', options: {} }],
+    { x: 0.8, y: 1.55, w: 7.4, h: 2.0, fontFace: FB, fontSize: 22, color: C.white, valign: 'top', margin: 0, lineSpacingMultiple: 1.15 });
+  s.addShape('rect', { x: 0.8, y: 3.95, w: 1.3, h: 0.07, fill: { color: C.lime } });
+  s.addText('Porque no se trata solo de instalar paneles solares.', { x: 0.8, y: 4.3, w: 7.4, h: 0.5, fontFace: FB, fontSize: 20, color: 'D9E6D3', margin: 0 });
+  s.addText('Se trata de poner el sol a trabajar para ti.', { x: 0.8, y: 4.85, w: 7.6, h: 1.3, fontFace: FT, fontSize: 32, bold: true, color: C.lime, valign: 'top', margin: 0 });
+  img(s, 'logo_light', 0.8, 6.6, 1.95, 0.45);
 
   // 14 · Cierre
   s = pptx.addSlide(); s.background = { color: C.green };
