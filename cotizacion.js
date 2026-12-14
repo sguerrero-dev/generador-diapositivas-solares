@@ -295,7 +295,8 @@ async function quoteDocx(pages) {
     if (n.classList.contains('qhead')) { kids.push(header(n)); kids.push(new Paragraph({ children: [], spacing: { after: 200 } })); }
     else if (tg === 'BR') kids.push(empty(glue && !isLast));
     else if (tg === 'H3' || tg === 'H2' || tg === 'H1') kids.push(P(n, { bold: true, size: 11.5, before: 110, after: 50, keepNext: true }));
-    else if (tg === 'UL' || tg === 'OL') [...n.children].forEach((li, k, a) => kids.push(P(li, { bullet: true, after: 0, keepNext: glue })));
+    else if (tg === 'UL' || tg === 'OL') { const prev = nodes[nodes.indexOf(n) - 1], corta = prev && prev.classList && prev.classList.contains('qsec') && n.children.length <= 8; // listas de las secciones 3 y 4: no se parten
+      [...n.children].forEach((li, k, a) => kids.push(P(li, { bullet: true, after: 0, keepNext: glue || (corta && k < a.length - 1) }))); }
     else if (tg === 'TABLE' && n.classList.contains('qtab')) { kids.push(offerTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 0, line: 120 }, keepNext: true })); }
     else if (tg === 'TABLE') { kids.push(totTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 80 } })); }
     else if (n.classList.contains('qsec')) kids.push(P(n, { bold: true, before: 200, keepNext: true }));
