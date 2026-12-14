@@ -13,13 +13,105 @@ function quoteEquipos(wb) {
     if (!(q > 0)) continue;
     const marca = (d.match(/trina|jinko|longi|ja solar|canadian|risen|astronergy|goodwe|growatt|huawei|fronius|deye|solis|sma\b/i) || [''])[0];
     const M = marca ? marca.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace('Goodwe', 'GoodWe').replace('Ja Solar', 'JA Solar').replace('Longi', 'LONGi') : '';
+    const pv = R.num('Capex completo', 'L' + r) || 0;
+    if (/panel|modulo|módulo/i.test(d)) out.pvPan = (out.pvPan || 0) + pv; else if (/inversor/i.test(d)) out.pvInv = (out.pvInv || 0) + pv;
     if (/panel|modulo|módulo/i.test(d) && !out.panel) {
       out.panel = { q, w: (d.match(/(\d{3})\s*w/i) || [])[1], bifacial: /bifacial/i.test(d), marca: M };
     } else if (/inversor/i.test(d)) {
       out.inversores.push({ q, kw: (d.match(/(\d+[.,]?\d*)\s*kw/i) || [])[1], fase: /trif[aá]sic/i.test(d) ? 'trifásico' : /monof[aá]sic/i.test(d) ? 'monofásico' : '', hibrido: /h[ií]brid/i.test(d), marca: M });
     }
   }
+  out.share = out.pvInv > 0 && out.pvPan > 0 ? out.pvInv / (out.pvInv + out.pvPan) : 0;
+  out.oferta = quoteOferta(R, out);
   return out;
+}
+
+/* Oferta económica como la arma Siigo a partir de la hoja SIGO:
+   - cada ítem con su valor IVA incluido (la columna «Vr. Total» suma el Total a Pagar);
+   - equipos de energía renovable se separa en paneles e inversor; materiales + medidor van juntos;
+   - el servicio de instalación se abre en costo directo, administración, imprevistos y utilidad (con su IVA) si el Excel trae ese desglose;
+   - el Total a Pagar es el total con IVA de SIGO (el mismo de la forma de pago); si los ítems no suman exacto, la diferencia se ajusta en paneles;
+   - IVA 19 % = suma del IVA de cada ítem; Total Bruto = Total a Pagar − IVA. */
+function quoteOferta(R, E) {
+  const sg = R.cells('SIGO'); if (!sg.length) return null;
+  const tx = x => typeof x.v === 'string' ? x.v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim() : '';
+  const reA = [/^pv antes (de )?iva$/, /^precio de venta antes (de )?iva$/, /^(suma de )?(pv|precio de venta) antes (de )?iva$/];
+  const reE = [/^pv iva incluido$/, /^precio de venta iva incluido$/, /^(suma de )?(pv|precio de venta) iva incluido$/];
+  const find = res => { for (const re of res) { const h = sg.filter(x => re.test(tx(x))).sort((a, b) => a.r - b.r || a.c - b.c)[0]; if (h) return h; } };
+  const hA = find(reA); if (!hA) return null;
+  const hE = sg.filter(x => x.r === hA.r && reE.some(re => re.test(tx(x)))).sort((a, b) => Math.abs(a.c - hA.c - 1) - Math.abs(b.c - hA.c - 1))[0];
+  if (!hE) return null;
+  const at = {}; sg.forEach(x => { at[x.r + ',' + x.c] = x.v; });
+  const n = (r, c) => { const v = at[r + ',' + c]; return typeof v === 'number' && isFinite(v) ? v : 0; };
+  const cL = Math.min(...sg.filter(x => x.r === hA.r && typeof x.v === 'string' && x.v.trim()).map(x => x.c));
+  const rows = []; let totA = 0, totE = 0;
+  for (let r = hA.r + 1; r < hA.r + 30; r++) {
+    const l = at[r + ',' + cL]; if (l == null || l === '') continue;
+    const t = String(l).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    if (/^total/.test(t)) { totA = n(r, hA.c); totE = n(r, hE.c); break; }
+    rows.push({ t, label: String(l).trim(), a: n(r, hA.c), e: n(r, hE.c) });
+  }
+  if (!rows.length) return null;
+  const sumE = rows.reduce((s, x) => s + x.e, 0);
+  if (!(totE > 0)) totE = sumE;
+  // valor a la derecha de una etiqueta (para «inversores», «cd», «admin»…)
+  const right = x => { for (let c = x.c + 1; c <= x.c + 4; c++) { const v = n(x.r, c); if (Math.abs(v) > 1) return v; } return 0; };
+  const lab = re => sg.filter(x => re.test(tx(x)));
+  const take = (k, re) => rows.find(x => !x.used && re.test(x.t) && (x.used = k));
+  const q = E.panel ? E.panel.q : 1, qi = E.inversores.reduce((s, i) => s + (i.q || 0), 0) || 1;
+  const items = [];
+  const add = (desc, qty, e, a) => items.push({ desc, qty, e, a: a == null ? e : a });
+  // 1-2. equipos de energía renovable → paneles e inversor
+  const eq = take('eq', /equipos de energ/);
+  let iP = -1;
+  if (eq) {
+    let inv = (lab(/^inversor(es)?$/).map(right).find(v => v > 0 && v < eq.e)) || 0;
+    const ivaEq = eq.e - eq.a;
+    if (inv > 0) {
+      iP = items.length; add(`PANELES SOLARES${E.panel && E.panel.bifacial ? ' BIFACIALES' : ''} (SUMINISTRO DE EQUIPOS DE ENERGIA RENOVABLE)`, q, eq.e - inv, eq.a - inv - ivaEq);
+      add('INVERSOR (SUMINISTRO DE EQUIPOS DE ENERGIA RENOVABLE)', qi, inv, inv);
+    } else { iP = items.length; add('SUMINISTRO DE EQUIPOS DE ENERGIA RENOVABLE', 1, eq.e, eq.a); }
+  }
+  // 3. materiales y medidor
+  const mat = take('mat', /materiales/), med = take('med', /medidor/);
+  if (mat || med) add('SUMINISTRO DE MATERIALES Y/O EQUIPOS', 1, (mat ? mat.e : 0) + (med ? med.e : 0), (mat ? mat.a : 0) + (med ? med.a : 0));
+  // 4. estructura
+  const es = take('es', /estructura/); if (es) add('ESTRUCTURA METALICA', q, es.e, es.a);
+  // 5. diseño
+  const di = take('di', /dise/); if (di) add('DISEÑO E INGENIERIA', 1, di.e, di.a);
+  // 6-9. instalación (con desglose AIU si está)
+  const ins = take('ins', /instalaci/);
+  if (ins) {
+    const cdL = lab(/^(cd|costo directo)$/);
+    let aiu = null;
+    for (const c of cdL) {
+      const near = re => sg.find(x => x.c === c.c && x.r > c.r && x.r <= c.r + 6 && re.test(tx(x)));
+      const ad = near(/^admin/), im = near(/^imp(revistos?)?$/), ut = near(/^ut(ilidad)?$/), iv = near(/^iva$/);
+      const v = { cd: right(c), ad: ad ? right(ad) : 0, im: im ? right(im) : 0, ut: ut ? right(ut) : 0, iv: iv ? right(iv) : 0 };
+      const s = v.cd + v.ad + v.im + v.ut + v.iv;
+      if (v.cd > 0 && Math.abs(s - ins.e) <= Math.max(2, ins.e * 0.01)) { aiu = v; break; }
+    }
+    if (aiu) {
+      add('SERVICIO DE INSTALACION (COSTO DIRECTO)', 1, aiu.cd);
+      if (aiu.ad) add('Administración', 1, aiu.ad);
+      if (aiu.im) add('Imprevistos', 1, aiu.im);
+      if (aiu.ut || aiu.iv) add('Utilidad', 1, aiu.ut + aiu.iv, aiu.ut);
+      const dif = ins.e - (aiu.cd + aiu.ad + aiu.im + aiu.ut + aiu.iv); if (Math.abs(dif) > 0.005) items[items.length - 1].e += dif;
+    } else add('SERVICIO DE INSTALACION', 1, ins.e, ins.a);
+  }
+  // 10. RETIE · 11. trámites
+  const re = take('re', /retie/); if (re) add('CERTIFICACION RETIE', 1, re.e, re.a);
+  const tr = take('tr', /tr[aá]mite/); if (tr) add('TRÁMITE ANTE OR', 1, tr.e, tr.a);
+  rows.filter(x => !x.used && (x.e || x.a)).forEach(x => add(x.label.toUpperCase(), 1, x.e, x.a));
+  // cuadre con el total de SIGO (lo que se cobra y lo que dice la forma de pago)
+  let total = items.reduce((s, x) => s + x.e, 0), ajuste = totE - total;
+  if (Math.abs(ajuste) > 0.005 && iP >= 0 && Math.abs(ajuste) <= totE * 0.03) { items[iP].e += ajuste; items[iP].a += ajuste; total = totE; }
+  else ajuste = 0;
+  const r2 = v => Math.round(v * 100) / 100;
+  items.forEach(x => { x.e = r2(x.e); x.a = r2(x.a); });
+  total = r2(items.reduce((s, x) => s + x.e, 0));
+  const iva = r2(items.reduce((s, x) => s + (x.e - x.a), 0));
+  return { items, total, iva, bruto: r2(total - iva), ajuste: r2(ajuste), totalSigo: totE };
 }
 
 function quoteDefaults(D, E) {
@@ -30,7 +122,7 @@ function quoteDefaults(D, E) {
     prod: String(Math.floor(D.s5.produccion || 0)),
     paneles: `${p.q || D.s5.np} Paneles solares${p.bifacial ? ' Bifaciales' : ''} ${p.w || D.s5.pm}W${p.marca ? ', marca ' + p.marca : ''}`,
     inversores: (E.inversores.length ? E.inversores : [{ q: 1, kw: '', fase: '', marca: '' }]).map(i =>
-      `${i.q} Inversor${i.q > 1 ? 'es' : ''} ${i.hibrido ? 'híbrido' : 'on grid'}${i.fase ? ' ' + i.fase : ''} con smart meter y aplicación. capacidad mínima ${i.kw ? i.kw.replace('.', ',') + 'kW' : ''}${i.marca ? ', marca ' + i.marca : ''}.`).join('\n'),
+      `${i.q} Inversor${i.q > 1 ? 'es' : ''} ${i.hibrido ? 'híbrido' : 'on grid'}${i.fase ? ' ' + i.fase : ''} con smart meter y aplicación, capacidad mínima de ${i.kw ? i.kw.replace('.', ',') + 'kW' : ''}${i.marca ? ', marca ' + i.marca : ''}.`).join('\n'),
   };
 }
 
@@ -43,9 +135,13 @@ function fechaLarga(iso) {
 function quoteHTML(D, f) {
   const B = v => `<b>${qesc(v)}</b>`;
   const F = fechaLarga(f.fecha);
-  const items = D.s7.detalle.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${qesc(String(r[0]).toUpperCase())}</td><td class="r">1,00</td><td class="r"><b>${qnum(r[1])}</b></td></tr>`).join('');
-  const bruto = D.s7.total[0], total = D.s7.total[1], iva = total - bruto;
-  const pagos = D.s7.flujo.map(r => `<p>${Math.round(r[1] * 100)}% ${qesc(r[0])} (<b>$${qnum(r[3], 0)}</b>)</p>`).join('');
+  const O = f.oferta || { items: D.s7.detalle.map(r => ({ desc: String(r[0]).toUpperCase(), qty: 1, e: r[2], a: r[1] })), total: D.s7.total[1], iva: D.s7.total[1] - D.s7.total[0], bruto: D.s7.total[0] };
+  const items = O.items.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${qesc(r.desc)}</td><td class="r">${qnum(r.qty)}</td><td class="r"><b>${qnum(r.e)}</b></td></tr>`).join('');
+  const bruto = O.bruto, total = O.total, iva = O.iva;
+  const pagoTxt = l => { const t = String(l).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return /anticipo/.test(t) ? 'Anticipo' : /inversor/.test(t) ? 'Con llegada de inversor' : /panel|estructura/.test(t) ? 'Con llegada de estructura y paneles' : /instalaci/.test(t) ? 'Con instalación realizada y probada' : String(l).trim(); };
+  // forma de pago: porcentajes de SIGO sobre el Total a Pagar, para que cuadre con la oferta
+  const pagos = D.s7.flujo.map(r => `<p>${Math.round(r[1] * 100)}% ${qesc(pagoTxt(r[0]))} (<b>$${qnum(Math.round(total * r[1]), 0)}</b>)</p>`).join('');
   const inv = String(f.inversores || '').split('\n').filter(Boolean).map(t => `<li><b>${qesc(t)}</b></li>`).join('');
   const head = `
     <div class="qhead">
@@ -62,10 +158,10 @@ function quoteHTML(D, f) {
   <p>Agradecemos de antemano la atención prestada y quedamos atentos para ampliar cualquier inquietud.</p><br>
   <p>Marjorie Jiménez</p><p>CEO &amp; Co-founder</p><p>SALVA ENERGY</p><p>www.salva-energy.com</p><p>Barranquilla, Colombia.</p><br>
   <p><b>Asunto: Cotización proyecto de sistema solar</b></p><br>
-  <p>SALVA ENERGY, pone a consideración la siguiente oferta técnico – económica:</p><br>
-  <p>1 ALCANCE TECNICO:</p>
+  <p>SALVA ENERGY pone a consideración la siguiente oferta técnico – económica:</p><br>
+  <p>1 ALCANCE TÉCNICO:</p>
   <p><b>Implementación de Sistema Fotovoltaico Conectado a Red</b></p>
-  <p>La presente propuesta contempla el desarrollo <b>del proyecto fotovoltaico de ${qesc(f.kwp)} Kwp</b>, ubicado ${B(f.ubicacion)}; correspondiente al suministro, instalación, legalización y puesta en operación del sistema de generación solar conectado a red, que generaran una producción mensual promedio de: <b>${qesc(f.prod)} Kwh-mes,</b> y esta compuesto por:</p>
+  <p>La presente propuesta contempla el desarrollo <b>del proyecto fotovoltaico de ${qesc(f.kwp)} kWp</b>, ubicado ${B(f.ubicacion)}; correspondiente al suministro, instalación, legalización y puesta en operación del sistema de generación solar conectado a red, que generará una producción mensual promedio de: <b>${qesc(f.prod)} kWh-mes,</b> y está compuesto por:</p>
   <h3>Ingeniería y diseño del sistema</h3>
   <ul><li>Diseño eléctrico del sistema fotovoltaico.</li><li>Dimensionamiento de equipos según capacidad instalada.</li><li>Diagramas unifilares del sistema.</li><li>Definición de protecciones eléctricas AC y DC.</li><li>Memorias técnicas requeridas para proceso de legalización.</li></ul>
   <h3>Suministro de energía renovable</h3>
@@ -76,27 +172,27 @@ function quoteHTML(D, f) {
   <p>Se incluye el suministro de todos los equipos y materiales necesarios y certificados para la implementación del sistema, tales como:</p>
   <ul><li>Estructura de soporte para módulos (para instalación en cubierta de los paneles, rieles, uniones, grapas, pegante especial)</li><li>Cableado solar DC.</li><li>Protecciones eléctricas AC y DC.</li><li>Tableros eléctricos asociados al sistema.</li><li>Canaletas, tuberías.</li></ul>
   <h3>Instalación del sistema</h3>
-  <ul><li>Conexionado del sistema en corriente continua (DC) y corriente alterna (AC).</li><li>Montaje de paneles solares en cubierta con elementos SST</li><li>Integración del sistema al tablero eléctrico de la instalación.</li><li>Pruebas de funcionamiento y puesta en marcha del sistema.</li><li>Ingeniero Supervisor a cargo, antes durante y después del proyecto.</li></ul>
+  <ul><li>Conexionado del sistema en corriente continua (DC) y corriente alterna (AC).</li><li>Montaje de paneles solares en cubierta con elementos SST.</li><li>Integración del sistema al tablero eléctrico de la instalación.</li><li>Pruebas de funcionamiento y puesta en marcha del sistema.</li><li>Ingeniero supervisor a cargo antes, durante y después del proyecto.</li></ul>
   <h3>Certificación eléctrica</h3>
   <ul><li>Gestión y obtención del <b>Certificado RETIE</b> mediante organismo de inspección acreditado.</li><li>Entrega de documentación técnica requerida para la certificación.</li></ul>
   <h3>Trámites ante el Operador de Red</h3>
   <ul><li>Gestión del proceso de conexión del sistema ante el operador de red <b>${qesc(f.operador)}</b>.</li><li>Radicación de documentación técnica.</li><li>Seguimiento al proceso hasta la aprobación de conexión.</li></ul>
   <h3>NO INCLUYE:</h3>
-  <ul><li>Acabados esteticos no contempladas.</li><li>Servicios externos al sistema no detallados</li><li>Conexión de punto de Datos</li><li>Trámite ante la upme</li></ul><br>
-  <p><b>1 OFERTA ECONÓMICA:</b></p>
-  <p>SALVA ENERGY presenta a continuación la oferta económica de los servicios descritos</p>
+  <ul><li>Acabados estéticos no contemplados.</li><li>Servicios externos al sistema no detallados.</li><li>Conexión de punto de datos.</li><li>Trámite ante la UPME.</li></ul><br>
+  <div class="qofer"><p><b>2 OFERTA ECONÓMICA:</b></p>
+  <p>SALVA ENERGY presenta a continuación la oferta económica de los servicios descritos:</p>
   <table class="qtab"><thead><tr><th>Ítem</th><th>Descripción</th><th>Cantidad</th><th>Vr. Total</th></tr></thead><tbody>${items}</tbody></table>
-  <table class="qtot"><tr><th>Total Bruto</th><td><b>${qnum(bruto)}</b></td></tr><tr><th>Subtotal</th><td><b>${qnum(bruto)}</b></td></tr><tr><th>IVA 0%</th><td>0,00</td></tr><tr><th>IVA 19%</th><td><b>${qnum(iva)}</b></td></tr><tr class="qgt"><th>Total a Pagar</th><td><b>${qnum(total)}</b></td></tr></table>
+  <table class="qtot"><tr><th>Total Bruto</th><td><b>${qnum(bruto)}</b></td></tr><tr><th>Subtotal</th><td><b>${qnum(bruto)}</b></td></tr><tr><th>IVA 0%</th><td>0,00</td></tr><tr><th>IVA 19%</th><td><b>${qnum(iva)}</b></td></tr><tr class="qgt"><th>Total a Pagar</th><td><b>${qnum(total)}</b></td></tr></table></div>
 
-  <p class="qsec">1 &nbsp; TIEMPO DE ENTREGA:</p>
-  <ul><li>Diseño: 2-5 días habiles</li><li>Procura de Equipos: 10-30 dias Habiles</li><li>Instalacion: 5-15 días hábiles</li><li>Pruebas y puesta en servicio: 5-7 días habiles</li><li>Trámites ante OR : 3-6 meses</li><li>Trámite ante UPME: 4-8 meses</li></ul>
-  <p class="qsec">2 &nbsp; GARANTÍA DE LAS INSTALACIONES:</p>
-  <ul><li>Estructura de paneles 10 años</li><li>Materiales e Instalación 2 años</li><li>Paneles solares, 12 años de fabricación, 25 años para garantía de producción</li><li>Inversor: 10 años de garantía${f.marcaInv ? ' (Marca ' + qesc(f.marcaInv) + ')' : ''}</li></ul>
-  <p class="qsec">3 &nbsp; CONDICIONES COMERCIALES:</p>
-  <p><b>1. FORMA DE PAGO:</b></p>
+  <p class="qsec">3 &nbsp; TIEMPO DE ENTREGA:</p>
+  <ul><li>Diseño: 2-5 días hábiles</li><li>Procura de equipos: 10-30 días hábiles</li><li>Instalación: 5-15 días hábiles</li><li>Pruebas y puesta en servicio: 5-7 días hábiles</li><li>Trámites ante OR: 3-6 meses</li><li>Trámite ante UPME: 4-8 meses</li></ul>
+  <p class="qsec">4 &nbsp; GARANTÍA DE LAS INSTALACIONES:</p>
+  <ul><li>Estructura de paneles: 10 años</li><li>Materiales e instalación: 2 años</li><li>Paneles solares: 12 años de fabricación, 25 años de garantía de producción</li><li>Inversor: 10 años de garantía${f.marcaInv ? ' (Marca ' + qesc(f.marcaInv) + ')' : ''}</li></ul>
+  <p class="qsec">5 &nbsp; CONDICIONES COMERCIALES:</p>
+  <p><b>5.1 FORMA DE PAGO:</b></p>
   ${pagos}<br>
-  <p><b>2. VALIDEZ DE LA OFERTA:</b> Esta oferta tiene validez de 30 días calendario. En caso de no ser aceptada dentro del periodo de validez de la misma, se deberá revisar los valores ofertados de acuerdo a las características del mercado.</p><br>
-  <p><b>3. CONFIDENCIALIDAD:</b> De acuerdo al principio de buena fe en la etapa precontractual, la presente propuesta tiene un carácter reservado y confidencial, que impide el suministro a terceros de la información aquí contenida. Su uso se limita exclusivamente al destinatario de la oferta.</p>
+  <p><b>5.2 VALIDEZ DE LA OFERTA:</b> Esta oferta tiene validez de 30 días calendario. En caso de no ser aceptada dentro del periodo de validez de la misma, se deberá revisar los valores ofertados de acuerdo a las características del mercado.</p><br>
+  <p><b>5.3 CONFIDENCIALIDAD:</b> De acuerdo al principio de buena fe en la etapa precontractual, la presente propuesta tiene un carácter reservado y confidencial, que impide el suministro a terceros de la información aquí contenida. Su uso se limita exclusivamente al destinatario de la oferta.</p>
   <p>(Artículo 863 del Código de Comercio).</p><br><br>
   <p>La presente oferta se presenta a los ${B(F.dia)} días del mes de ${B(F.mes)} del ${B(F.anio)}, y esperamos sea de su total agrado.</p><br>
   <p>Cordialmente,</p><br><br><br>
@@ -114,13 +210,13 @@ async function quoteDocx(pages) {
   const noB = { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none };
   const line = { style: BorderStyle.SINGLE, size: 4, color: LINE };
   const allB = { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line };
-  const W = 12240 - 2 * 900; // ancho útil carta con márgenes de 0,625"
+  const W = 12240 - 2 * 720; // ancho útil carta con márgenes de 0,625"
 
   // texto con negrillas y saltos de línea tal como está en la página
   function runs(node, o = {}) {
     const out = [];
     const walk = (n, bold) => {
-      if (n.nodeType === 3) { const t = n.nodeValue.replace(/\s+/g, ' '); if (t) out.push(new TextRun({ text: t, bold, font: FONT, size: (o.size || PT) * 2, color: o.color })); return; }
+      if (n.nodeType === 3) { const t = n.nodeValue.replace(/\s+/g, ' '); if (t) out.push({ _t: t, _o: { bold, font: FONT, size: (o.size || PT) * 2, color: o.color } }); return; }
       if (n.nodeType !== 1) return;
       if (n.tagName === 'BR') { out.push(new TextRun({ break: 1, font: FONT, size: (o.size || PT) * 2 })); return; }
       if (n.tagName === 'IMG') return;
@@ -128,15 +224,18 @@ async function quoteDocx(pages) {
       n.childNodes.forEach(c => walk(c, b));
     };
     walk(node, !!o.bold);
-    // quita espacios sobrantes al inicio
-    return out;
+    // quita espacios sobrantes al inicio y al final del párrafo
+    const txt = out.filter(r => r._t != null);
+    if (txt.length) { txt[0]._t = txt[0]._t.replace(/^\s+/, ''); txt[txt.length - 1]._t = txt[txt.length - 1]._t.replace(/\s+$/, ''); }
+    for (let i = 1; i < txt.length; i++) if (/\s$/.test(txt[i - 1]._t)) txt[i]._t = txt[i]._t.replace(/^\s+/, '');
+    return out.filter(r => r._t == null || r._t !== '').map(r => r._t != null ? new TextRun({ ...r._o, text: r._t }) : r);
   }
-  const P = (node, o = {}) => new Paragraph({ children: runs(node, o), alignment: o.align, spacing: { after: o.after != null ? o.after : 30, before: o.before || 0, line: 240 }, numbering: o.bullet ? { reference: 'vi', level: 0 } : undefined, keepNext: o.keepNext });
-  const empty = () => new Paragraph({ children: [new TextRun({ text: '', size: 12 })], spacing: { after: 0, line: 200 } });
+  const P = (node, o = {}) => new Paragraph({ children: runs(node, o), alignment: o.align, spacing: { after: o.after != null ? o.after : 30, before: o.before || 0, line: 240 }, numbering: o.bullet ? { reference: 'vi', level: 0 } : undefined, keepNext: o.keepNext, keepLines: true, pageBreakBefore: o.pageBreak });
+  const empty = (k) => new Paragraph({ children: [new TextRun({ text: '', size: 12 })], spacing: { after: 0, line: 200 }, keepNext: k });
   const cell = (node, o = {}) => new TableCell({
-    children: [new Paragraph({ children: node ? runs(node, o) : [], alignment: o.align, spacing: { after: 0 } })],
+    children: [new Paragraph({ children: node ? runs(node, o) : [], alignment: o.align, spacing: { after: 0 }, keepNext: o.keep !== false, keepLines: true })],
     width: { size: o.w, type: WidthType.DXA }, shading: o.fill ? { fill: o.fill, type: ShadingType.CLEAR, color: 'auto' } : undefined,
-    margins: { top: 70, bottom: 70, left: 110, right: 110 }, verticalAlign: VerticalAlign.CENTER,
+    margins: { top: 30, bottom: 30, left: 100, right: 100 }, verticalAlign: VerticalAlign.CENTER,
   });
 
   function header(h) {
@@ -167,33 +266,41 @@ async function quoteDocx(pages) {
   }
 
   function offerTable(t) {
-    const cw = [1100, W - 1100 - 1300 - 2000, 1300, 2000], al = [AlignmentType.CENTER, AlignmentType.LEFT, AlignmentType.RIGHT, AlignmentType.RIGHT];
-    const rows = [...t.querySelectorAll('tr')].map((tr, i) => new TableRow({ tableHeader: i === 0, children: [...tr.cells].map((c, j) =>
+    const cw = [700, W - 700 - 1150 - 1700, 1150, 1700], al = [AlignmentType.CENTER, AlignmentType.LEFT, AlignmentType.RIGHT, AlignmentType.RIGHT];
+    const rows = [...t.querySelectorAll('tr')].map((tr, i) => new TableRow({ tableHeader: i === 0, cantSplit: true, children: [...tr.cells].map((c, j) =>
       cell(c, { w: cw[j], bold: c.tagName === 'TH', align: c.tagName === 'TH' ? AlignmentType.CENTER : al[j], fill: c.tagName === 'TH' ? GRAY : (i % 2 === 0 ? 'F6F6F6' : undefined) })) }));
     return new Table({ rows, width: { size: W, type: WidthType.DXA }, columnWidths: cw, borders: allB });
   }
   function totTable(t) {
     const cw = [2200, 2200];
-    const rows = [...t.querySelectorAll('tr')].map(tr => new TableRow({ children: [...tr.cells].map((c, j) =>
-      cell(c, { w: cw[j], bold: j === 0, align: AlignmentType.RIGHT, fill: tr.classList.contains('qgt') ? GRAY : undefined })) }));
+    const trs = [...t.querySelectorAll('tr')];
+    const rows = trs.map((tr, i) => new TableRow({ cantSplit: true, children: [...tr.cells].map((c, j) =>
+      cell(c, { w: cw[j], bold: j === 0, align: AlignmentType.RIGHT, keep: i < trs.length - 1, fill: tr.classList.contains('qgt') ? GRAY : undefined })) }));
     return new Table({ rows, width: { size: 4400, type: WidthType.DXA }, columnWidths: cw, alignment: AlignmentType.RIGHT, borders: noB });
   }
 
   const kids = [];
-  const nodes = pages.flatMap(p => [...p.childNodes]);
+  const nodes = pages.flatMap(p => [...p.childNodes]).flatMap(n => n.classList && n.classList.contains('qofer') ? [...n.childNodes] : [n]).filter(n => n.nodeType === 1 || (n.nodeType === 3 && n.nodeValue.trim()));
+  let glue = false; // desde «La presente oferta se presenta…» hasta el final va todo junto
+  nodes.forEach((n, i) => { if (n.nodeType === 1) n._next = nodes[i + 1]; });
   for (const n of nodes) {
+    const t0 = (n.textContent || '').replace(/\s+/g, ' ').trim();
+    if (/^La presente oferta se presenta/i.test(t0)) glue = true;
+    const nxt = n._next ? (n._next.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    const keepWithTable = /OFERTA ECON[ÓO]MICA|presenta a continuaci[óo]n la oferta/i.test(t0);
+    const isLast = !n._next;
     if (n.nodeType === 3) { if (n.nodeValue.trim()) kids.push(new Paragraph({ children: [new TextRun({ text: n.nodeValue.trim(), font: FONT, size: PT * 2 })] })); continue; }
     if (n.nodeType !== 1) continue;
     const tg = n.tagName;
     if (n.classList.contains('qhead')) { kids.push(header(n)); kids.push(new Paragraph({ children: [], spacing: { after: 200 } })); }
-    else if (tg === 'BR') kids.push(empty());
-    else if (tg === 'H3' || tg === 'H2' || tg === 'H1') kids.push(P(n, { bold: true, size: 12, before: 160, after: 80, keepNext: true }));
-    else if (tg === 'UL' || tg === 'OL') [...n.children].forEach(li => kids.push(P(li, { bullet: true, after: 20 })));
-    else if (tg === 'TABLE' && n.classList.contains('qtab')) { kids.push(offerTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 80 } })); }
+    else if (tg === 'BR') kids.push(empty(glue && !isLast));
+    else if (tg === 'H3' || tg === 'H2' || tg === 'H1') kids.push(P(n, { bold: true, size: 11.5, before: 110, after: 50, keepNext: true }));
+    else if (tg === 'UL' || tg === 'OL') [...n.children].forEach((li, k, a) => kids.push(P(li, { bullet: true, after: 0, keepNext: glue })));
+    else if (tg === 'TABLE' && n.classList.contains('qtab')) { kids.push(offerTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 0, line: 120 }, keepNext: true })); }
     else if (tg === 'TABLE') { kids.push(totTable(n)); kids.push(new Paragraph({ children: [], spacing: { after: 80 } })); }
     else if (n.classList.contains('qsec')) kids.push(P(n, { bold: true, before: 200, keepNext: true }));
     else if (tg === 'DIV' && n.querySelector('p,ul,table')) [...n.children].forEach(c => kids.push(P(c)));
-    else kids.push(P(n, { align: tg === 'P' && n.textContent.length > 160 ? AlignmentType.JUSTIFIED : undefined }));
+    else kids.push(P(n, { align: tg === 'P' && n.textContent.length > 160 ? AlignmentType.JUSTIFIED : undefined, keepNext: keepWithTable || (glue && !isLast) || (n._next && /^(UL|OL)$/.test(n._next.tagName)) }));
   }
 
   const doc = new Document({
@@ -201,7 +308,7 @@ async function quoteDocx(pages) {
     styles: { default: { document: { run: { font: FONT, size: PT * 2 } } } },
     numbering: { config: [{ reference: 'vi', levels: [{ level: 0, format: LevelFormat.BULLET, text: '•', alignment: AlignmentType.LEFT, style: { paragraph: { indent: { left: 540, hanging: 270 } } } }] }] },
     sections: [{
-      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 864, right: 900, bottom: 864, left: 900 } } },
+      properties: { page: { size: { width: 12240, height: 15840 }, margin: { top: 648, right: 720, bottom: 648, left: 720 } } },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ children: [PageNumber.CURRENT, '/', PageNumber.TOTAL_PAGES], font: FONT, size: 16, color: '787878' })] })] }) },
       children: kids,
     }],
