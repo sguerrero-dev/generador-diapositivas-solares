@@ -10,7 +10,7 @@ const box = o => `position:absolute;left:${(o.x || 0) * PX}px;top:${(o.y || 0) *
 const marg = m => { if (m == null) return [0.05, 0.1, 0.05, 0.1]; if (Array.isArray(m)) return m; return [m, m, m, m].map(x => x / 72); };
 
 class HtmlSlide {
-  constructor(root) { this.root = root; this._bg = '#fff'; }
+  constructor(root) { this.root = root; this._bg = '#fff'; this.items = []; }
   set background(b) { if (b && b.color) this.root.style.background = hex(b.color); }
   get background() { return null; }
 
@@ -40,6 +40,7 @@ class HtmlSlide {
     const i = el('img', `display:block;width:100%;height:100%;object-fit:fill;pointer-events:none;${o.transparency ? 'opacity:' + (1 - o.transparency / 100) + ';' : ''}`, b);
     i.src = o.data.startsWith('data:') ? o.data : 'data:' + o.data; i.alt = ''; i.draggable = false;
     el('div', '', b).className = 'h';
+    this.items.push({ k: 'img', el: b });
   }
 
   _runs(t, o, e) {
@@ -74,10 +75,12 @@ class HtmlSlide {
       outer.className = 'ph'; outer.dataset.ph = o.ph;
       e.textContent = o.ph === 'tr' ? 'Haz clic aquí para cargar la captura del transformador' : 'Haz clic aquí para cargar la foto del área';
       el('div', 'font-size:0.8em;margin-top:6px', e).textContent = 'Luego podrás moverla y cambiarle el tamaño';
+      this.items.push({ k: 'ph' });
       return;
     }
     e.className = 'ed'; e.contentEditable = 'true'; e.spellcheck = false;
     this._runs(t, o, e);
+    this.items.push({ k: 'text', el: e, orig: e.innerHTML });
   }
 
   addTable(rows, o) {
@@ -95,6 +98,7 @@ class HtmlSlide {
         td.className = 'ed'; td.contentEditable = 'true'; td.spellcheck = false;
       });
     });
+    this.items.push({ k: 'table', el: tb, orig: [...tb.rows].map(tr => [...tr.cells].map(td => td.textContent)) });
   }
 
   addChart(a, b, c) {
@@ -195,11 +199,86 @@ function chartSVG(parts, o, W, H) {
 }
 
 class HtmlDeck {
-  constructor(container) { this.container = container; this.slides = []; }
+  constructor(container) { this.container = container; this.slides = []; this.hs = []; }
   addSlide() {
     const wrap = el('div', '', this.container); wrap.className = 'slidewrap';
     const root = el('div', 'position:relative;width:1280px;height:720px;overflow:hidden;background:#fff;', wrap); root.className = 'slide';
     this.slides.push(root);
-    return new HtmlSlide(root);
+    const hs = new HtmlSlide(root); this.hs.push(hs);
+    return hs;
+  }
+}
+
+/* PowerPoint con lo editado en la vista previa: build() se vuelve a ejecutar sobre PptxGenJS y, elemento por
+   elemento (en el mismo orden), se toma el texto editado, las celdas cambiadas y la posición/tamaño de las fotos. */
+const rgbHex = c => { const m = String(c || '').match(/\d+/g); return m && m.length >= 3 ? m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('').toUpperCase() : null; };
+function runsFromEl(root) {
+  const out = [];
+  const isBlock = n => n.nodeType === 1 && /^(DIV|LI|P)$/.test(n.tagName);
+  const blocks = []; let loose = [];
+  root.childNodes.forEach(n => { if (isBlock(n)) { if (loose.length) { blocks.push({ nodes: loose, li: false }); loose = []; } blocks.push({ nodes: [n], li: n.tagName === 'LI', liEl: n }); } else loose.push(n); });
+  if (loose.length) blocks.push({ nodes: loose, li: false });
+  blocks.forEach((b, bi) => {
+    const segs = [];
+    const walk = (n, st) => {
+      if (n.nodeType === 3) { if (n.nodeValue) segs.push({ text: n.nodeValue, st }); return; }
+      if (n.nodeType !== 1) return;
+      if (n.tagName === 'BR') { segs.push({ text: '\n', st }); return; }
+      const cs = n.style, ns = Object.assign({}, st);
+      if (/^(B|STRONG)$/.test(n.tagName) || /bold|[6-9]00/.test(cs.fontWeight || '')) ns.bold = true;
+      if (n.tagName === 'I' || cs.fontStyle === 'italic') ns.italic = true;
+      if (cs.color) { const h = rgbHex(cs.color); if (h) ns.color = h; }
+      if (cs.fontSize && /px$/.test(cs.fontSize)) ns.fontSize = Math.round(parseFloat(cs.fontSize) / PT * 2) / 2;
+      n.childNodes.forEach(c => walk(c, ns));
+    };
+    b.nodes.forEach(n => walk(n, {}));
+    while (segs.length && segs[segs.length - 1].text === '\n') segs.pop();
+    if (!segs.length) segs.push({ text: '', st: {} });
+    segs.forEach((g, i) => {
+      const o = Object.assign({}, g.st);
+      if (i === 0 && b.li) o.bullet = b.liEl.style.listStyle === 'none' ? false : true;
+      if (i === segs.length - 1 && bi < blocks.length - 1) o.breakLine = true;
+      out.push({ text: g.text, options: o });
+    });
+  });
+  return out;
+}
+class EditedPptx {
+  constructor(real, hdeck) {
+    this.real = real; this.h = hdeck; this.n = 0;
+    return new Proxy(this, {
+      get: (t, p) => (p in t ? t[p] : (typeof t.real[p] === 'function' ? t.real[p].bind(t.real) : t.real[p])),
+      set: (t, p, v) => { if (p in t) t[p] = v; else t.real[p] = v; return true; },
+    });
+  }
+  addSlide() {
+    const s = this.real.addSlide(), hs = this.h && this.h.hs[this.n++];
+    let i = 0, ok = !!hs;
+    const next = k => { if (!ok) return null; const it = hs.items[i++]; if (!it || it.k !== k) { ok = false; return null; } return it; };
+    return {
+      set background(v) { s.background = v; }, get background() { return s.background; },
+      addShape: (...a) => s.addShape(...a),
+      addChart: (...a) => s.addChart(...a),
+      addNotes: (...a) => s.addNotes(...a),
+      addText: (t, o) => {
+        const it = next(o && o.ph ? 'ph' : 'text');
+        if (it && it.k === 'text' && it.el.innerHTML !== it.orig) t = runsFromEl(it.el);
+        return s.addText(t, o);
+      },
+      addTable: (rows, o) => {
+        const it = next('table');
+        if (it) rows = rows.map((r, ri) => r.map((c, ci) => {
+          const td = it.el.rows[ri] && it.el.rows[ri].cells[ci]; if (!td) return c;
+          const v = td.textContent; if (v === (it.orig[ri] || [])[ci]) return c;
+          return typeof c === 'object' && c ? Object.assign({}, c, { text: v }) : v;
+        }));
+        return s.addTable(rows, o);
+      },
+      addImage: o => {
+        const it = next('img');
+        if (it) { const st = it.el.style, px = v => parseFloat(v) / PX; o = Object.assign({}, o, { x: px(st.left), y: px(st.top), w: px(st.width), h: px(st.height) }); delete o.sizing; }
+        return s.addImage(o);
+      },
+    };
   }
 }

@@ -88,7 +88,7 @@ td.ed:hover,td.ed:focus{box-shadow:inset 0 0 0 2px #9fc46a}
 .qbox{width:300px;text-align:right}.qtit{font:700 22px Arial,sans-serif}.qno{font-size:15px;margin-bottom:12px}
 .qbox table{width:100%;border:1px solid #ccc;border-collapse:collapse;font-size:12px}.qbox th{text-align:right;padding:5px 10px;width:35%;font-weight:600}.qbox td{text-align:right;padding:5px 8px}
 .qtab{width:100%;border-collapse:collapse;margin:8px 0 6px;font-size:11px}.qtab th{background:#e5e5e5;border:1px solid #ccc;padding:3px 6px;font-weight:600}.qtab td{border:1px solid #ccc;padding:2px 8px}.qtab tr:nth-child(even) td{background:#f6f6f6}
-.qtab .c{text-align:center;width:50px}.qtab .r{text-align:right}
+.qtab .c{text-align:center;width:50px}.qtab td.qedit:hover{box-shadow:inset 0 0 0 1px #9fc46a}.qtab .r{text-align:right}
 .qtot{margin-left:auto;border-collapse:collapse;font-size:12px}.qtot th{text-align:right;padding:2px 18px;font-weight:600}.qtot td{text-align:right;padding:2px 4px;min-width:130px}.qgt th,.qgt td{background:#e5e5e5}
 .qpage[contenteditable]{outline:none}.qpage[contenteditable]:focus-within{box-shadow:0 0 0 2px #9fc46a,0 6px 18px #0000001f}
 textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%;min-height:88px;resize:vertical}
@@ -209,10 +209,10 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261214d"></script>
-<script src="core.js?v=20261214d"></script>
-<script src="deckhtml.js?v=20261214d"></script>
-<script src="cotizacion.js?v=20261214d"></script>
+<script src="assets.js?v=20261214e"></script>
+<script src="core.js?v=20261214e"></script>
+<script src="deckhtml.js?v=20261214e"></script>
+<script src="cotizacion.js?v=20261214e"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -316,10 +316,14 @@ $('trKva').addEventListener('change', () => { if (!touched) preview(); });
 function fit() { document.querySelectorAll('#deck .slidewrap').forEach(w => { w.firstChild.style.transform = `scale(${w.clientWidth / 1280})`; }); }
 const ro = new ResizeObserver(fit);
 let touched = false;
+$('qdoc').addEventListener('input', () => quoteRecalc($('qdoc')));
+$('qdoc').addEventListener('focusout', () => quoteFormatCells($('qdoc')));
+let hdeck = null; // vista previa editable: el PowerPoint toma de aquí lo que se haya cambiado
 function preview() {
   if (!D) return;
   const deck = $('deck'); deck.innerHTML = '';
-  build(D, Object.assign(opts(), { deck: new HtmlDeck(deck) }));
+  hdeck = new HtmlDeck(deck);
+  build(D, Object.assign(opts(), { deck: hdeck }));
   const all = deck.querySelectorAll('.slidewrap'); all.forEach((w, i) => { w.dataset.n = (i + 1) + ' / ' + all.length; ro.observe(w); });
   touched = false; fit();
 }
@@ -448,6 +452,7 @@ function quoteRender() {
     if (last && prev.children.length > 1 && (/^H[1-4]$/.test(last.tagName) || last.classList.contains('qsec') || (last.tagName === 'P' && last.querySelector('b') && last.textContent.trim().length < 60 && /:$/.test(last.textContent.trim())))) next.prepend(last);
   }
   host.querySelectorAll('.qpage').forEach(p => { p.contentEditable = 'true'; p.spellcheck = false; });
+  host.querySelectorAll('.qtab tbody td.qv, .qtab tbody td:nth-child(3)').forEach(td => td.classList.add('qedit'));
 }
 $('qRefresh').addEventListener('click', () => { quoteRender(); $('mq').className = 'msg'; $('mq').textContent = 'Cotización actualizada con los datos de arriba (se perdieron los retoques hechos a mano en el documento).'; });
 document.querySelectorAll('#cot input, #cot textarea').forEach(i => i.addEventListener('change', () => { if (D) quoteRender(); }));
@@ -494,7 +499,9 @@ $('gen').addEventListener('click', async () => {
   if (!D) return;
   const btn = $('gen'); btn.disabled = true; const m = $('m4'); m.className = 'msg'; m.textContent = 'Armando el PowerPoint…';
   try {
-    const blob = await build(D, opts()).write({ outputType: 'blob' });
+    const real = new PptxGenJS();
+    build(D, Object.assign(opts(), { deck: hdeck ? new EditedPptx(real, hdeck) : real }));
+    const blob = await real.write({ outputType: 'blob' });
     const name = baseName() + '.pptx';
     await save(name, blob);
     m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;

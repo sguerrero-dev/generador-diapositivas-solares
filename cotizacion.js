@@ -136,12 +136,12 @@ function quoteHTML(D, f) {
   const B = v => `<b>${qesc(v)}</b>`;
   const F = fechaLarga(f.fecha);
   const O = f.oferta || { items: D.s7.detalle.map(r => ({ desc: String(r[0]).toUpperCase(), qty: 1, e: r[2], a: r[1] })), total: D.s7.total[1], iva: D.s7.total[1] - D.s7.total[0], bruto: D.s7.total[0] };
-  const items = O.items.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${qesc(r.desc)}</td><td class="r">${qnum(r.qty)}</td><td class="r"><b>${qnum(r.e)}</b></td></tr>`).join('');
+  const items = O.items.map((r, i) => `<tr data-iva="${r.a > 0 ? Math.round((r.e - r.a) / r.a * 1e6) / 1e6 : 0}"><td class="c">${i + 1}</td><td>${qesc(r.desc)}</td><td class="r">${qnum(r.qty)}</td><td class="r qv"><b>${qnum(r.e)}</b></td></tr>`).join('');
   const bruto = O.bruto, total = O.total, iva = O.iva;
   const pagoTxt = l => { const t = String(l).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     return /anticipo/.test(t) ? 'Anticipo' : /inversor/.test(t) ? 'Con llegada de inversor' : /panel|estructura/.test(t) ? 'Con llegada de estructura y paneles' : /instalaci/.test(t) ? 'Con instalación realizada y probada' : String(l).trim(); };
   // forma de pago: porcentajes de SIGO sobre el Total a Pagar, para que cuadre con la oferta
-  const pagos = D.s7.flujo.map(r => `<p>${Math.round(r[1] * 100)}% ${qesc(pagoTxt(r[0]))} (<b>$${qnum(Math.round(total * r[1]), 0)}</b>)</p>`).join('');
+  const pagos = D.s7.flujo.map(r => `<p class="qpago" data-pct="${r[1]}">${Math.round(r[1] * 100)}% ${qesc(pagoTxt(r[0]))} (<b>$<span class="qpv">${qnum(Math.round(total * r[1]), 0)}</span></b>)</p>`).join('');
   const inv = String(f.inversores || '').split('\n').filter(Boolean).map(t => `<li><b>${qesc(t)}</b></li>`).join('');
   const head = `
     <div class="qhead">
@@ -182,7 +182,7 @@ function quoteHTML(D, f) {
   <div class="qofer"><p><b>2 OFERTA ECONÓMICA:</b></p>
   <p>SALVA ENERGY presenta a continuación la oferta económica de los servicios descritos:</p>
   <table class="qtab"><thead><tr><th>Ítem</th><th>Descripción</th><th>Cantidad</th><th>Vr. Total</th></tr></thead><tbody>${items}</tbody></table>
-  <table class="qtot"><tr><th>Total Bruto</th><td><b>${qnum(bruto)}</b></td></tr><tr><th>Subtotal</th><td><b>${qnum(bruto)}</b></td></tr><tr><th>IVA 0%</th><td>0,00</td></tr><tr><th>IVA 19%</th><td><b>${qnum(iva)}</b></td></tr><tr class="qgt"><th>Total a Pagar</th><td><b>${qnum(total)}</b></td></tr></table></div>
+  <table class="qtot"><tr><th>Total Bruto</th><td data-t="bruto"><b>${qnum(bruto)}</b></td></tr><tr><th>Subtotal</th><td data-t="bruto"><b>${qnum(bruto)}</b></td></tr><tr><th>IVA 0%</th><td>0,00</td></tr><tr><th>IVA 19%</th><td data-t="iva"><b>${qnum(iva)}</b></td></tr><tr class="qgt"><th>Total a Pagar</th><td data-t="total"><b>${qnum(total)}</b></td></tr></table></div>
 
   <p class="qsec">3 &nbsp; TIEMPO DE ENTREGA:</p>
   <ul><li>Diseño: 2-5 días hábiles</li><li>Procura de equipos: 10-30 días hábiles</li><li>Instalación: 5-15 días hábiles</li><li>Pruebas y puesta en servicio: 5-7 días hábiles</li><li>Trámites ante OR: 3-6 meses</li><li>Trámite ante UPME: 4-8 meses</li></ul>
@@ -315,4 +315,24 @@ async function quoteDocx(pages) {
     }],
   });
   return Packer.toBlob(doc);
+}
+
+/* Recalcula la oferta cuando se edita la tabla en la página: cada ítem conserva su tasa de IVA
+   (0 % para equipos, 19 % para el resto), y con eso salen IVA, Total Bruto, Total a Pagar y la forma de pago. */
+const qparse = t => { const v = parseFloat(String(t).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')); return isFinite(v) ? v : 0; };
+function quoteRecalc(host) {
+  const rows = [...host.querySelectorAll('.qtab tbody tr')]; if (!rows.length) return;
+  let total = 0, iva = 0;
+  rows.forEach(tr => { const td = tr.querySelector('.qv'); if (!td) return; const e = qparse(td.textContent), k = parseFloat(tr.dataset.iva) || 0; total += e; iva += e - e / (1 + k); });
+  total = Math.round(total * 100) / 100; iva = Math.round(iva * 100) / 100;
+  const put = (sel, v, d = 2) => host.querySelectorAll(sel).forEach(td => { if (td.contains(document.activeElement) && td !== document.activeElement) return; const b = td.querySelector('b') || td; b.textContent = qnum(v, d); });
+  put('td[data-t="bruto"]', total - iva); put('td[data-t="iva"]', iva); put('td[data-t="total"]', total);
+  host.querySelectorAll('.qpago').forEach(p => { const sp = p.querySelector('.qpv'); if (sp) sp.textContent = qnum(Math.round(total * parseFloat(p.dataset.pct)), 0); });
+}
+// al salir de una celda, deja el valor con el formato 1.234.567,89
+function quoteFormatCells(host) {
+  host.querySelectorAll('.qtab tbody tr').forEach(tr => { const td = tr.querySelector('.qv'), q = tr.cells[2];
+    if (td) { const b = td.querySelector('b') || td; const v = qparse(b.textContent); b.textContent = qnum(v); }
+    if (q && q.textContent.trim()) q.textContent = qnum(qparse(q.textContent)); });
+  quoteRecalc(host);
 }
