@@ -40,6 +40,7 @@ class HtmlSlide {
     const i = el('img', `display:block;width:100%;height:100%;object-fit:fill;pointer-events:none;${o.transparency ? 'opacity:' + (1 - o.transparency / 100) + ';' : ''}`, b);
     i.src = o.data.startsWith('data:') ? o.data : 'data:' + o.data; i.alt = ''; i.draggable = false;
     el('div', '', b).className = 'h';
+    const x = el('div', '', b); x.className = 'x'; x.title = 'Quitar esta imagen'; x.textContent = '×';
     this.items.push({ k: 'img', el: b });
   }
 
@@ -244,14 +245,15 @@ function runsFromEl(root) {
   return out;
 }
 class EditedPptx {
-  constructor(real, hdeck) {
-    this.real = real; this.h = hdeck; this.n = 0;
+  constructor(real, hdeck, skip) {
+    this.real = real; this.h = hdeck; this.n = 0; this.skip = skip || new Set();
     return new Proxy(this, {
       get: (t, p) => (p in t ? t[p] : (typeof t.real[p] === 'function' ? t.real[p].bind(t.real) : t.real[p])),
       set: (t, p, v) => { if (p in t) t[p] = v; else t.real[p] = v; return true; },
     });
   }
   addSlide() {
+    if (this.skip.has(this.n)) { this.n++; const no = () => {}; return { addShape: no, addChart: no, addNotes: no, addText: no, addTable: no, addImage: no, background: null }; } // eliminada
     const s = this.real.addSlide(), hs = this.h && this.h.hs[this.n++];
     let i = 0, ok = !!hs;
     const next = k => { if (!ok) return null; const it = hs.items[i++]; if (!it || it.k !== k) { ok = false; return null; } return it; };
@@ -276,6 +278,7 @@ class EditedPptx {
       },
       addImage: o => {
         const it = next('img');
+        if (it && it.el.dataset.del) return; // quitada en la vista previa
         if (it) { const st = it.el.style, px = v => parseFloat(v) / PX; o = Object.assign({}, o, { x: px(st.left), y: px(st.top), w: px(st.width), h: px(st.height) }); delete o.sizing; }
         return s.addImage(o);
       },

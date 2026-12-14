@@ -290,9 +290,17 @@ function build(D, opts) {
     { text: `Área requerida: ${fmt(D.s4.areaReq)}m2`, options: { bullet: true, color: C.ink } },
   ], { x: 0.4, y: 1.75, w: 7, h: 0.9, fontFace: FB, fontSize: 18, margin: 0, paraSpaceAfter: 2 });
   const box = { x: 0.6, y: 2.95, w: 9.6, h: 4.1 };
-  if (opts.foto) {
-    const r = opts.foto.w / opts.foto.h; let fw = box.w, fh = fw / r; if (fh > box.h) { fh = box.h; fw = fh * r; }
-    s.addImage({ data: opts.foto.data, x: box.x + (box.w - fw) / 2, y: box.y + (box.h - fh) / 2, w: fw, h: fh });
+  const fotos = opts.fotos || (opts.foto ? [opts.foto] : []);
+  if (fotos.length) {
+    // las fotos se reparten en una cuadrícula dentro del recuadro, cada una con su proporción
+    const n = fotos.length, cols = n === 1 ? 1 : n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), g = 0.12;
+    const cw = (box.w - g * (cols - 1)) / cols, ch = (box.h - g * (rows - 1)) / rows;
+    fotos.forEach((f, i) => {
+      const r = f.w / f.h, c = i % cols, rw = Math.floor(i / cols);
+      const inRow = rw === rows - 1 ? n - cols * (rows - 1) : cols, off = (cols - inRow) * (cw + g) / 2; // centra la última fila
+      let fw = cw, fh = fw / r; if (fh > ch) { fh = ch; fw = fh * r; }
+      s.addImage({ data: f.data, x: box.x + off + c * (cw + g) + (cw - fw) / 2, y: box.y + rw * (ch + g) + (ch - fh) / 2, w: fw, h: fh });
+    });
   } else {
     s.addShape('rect', { ...box, fill: { color: C.grey }, line: { color: 'BFBFBF', dashType: 'dash', width: 1 } });
     s.addText('Pega aquí la foto del área\n(clic derecho › Cambiar imagen, o Insertar › Imagen)', { ...box, fontFace: FB, fontSize: 14, color: '7F7F7F', align: 'center', valign: 'middle', ph: 'area' });
