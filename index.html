@@ -103,7 +103,7 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
       <p class="hint">Se leen las hojas Datos2, Área, Cálculos, Liquidación, SIGO, Capital propio, Análisis cliente financiamiento, A O&amp;M, Resumen, Capex completo y Prestamo 5 años. El archivo no sale de tu navegador.</p>
       <label class="drop" id="drop" tabindex="0">
         <strong id="dropT">Suelta aquí el .xlsx o haz clic para elegirlo</strong>
-        <span class="hint" id="dropS">Ejemplo: Análisis_economico_Casa_Doral.xlsx</span>
+        <span class="hint" id="dropS">El Análisis económico del cliente (.xlsx)</span>
         <input type="file" id="fx" accept=".xlsx,.xlsm">
       </label>
       <p class="msg" id="m1"></p>
@@ -173,12 +173,12 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
       <h2>Cotización</h2>
       <p class="hint">Se arma con el mismo Excel. Lo que va en negrilla en el documento cambia por proyecto: sale del Excel o de estos campos; el resto es el texto fijo de Salva Energy. Puedes editar cualquier parte del documento haciendo clic en él antes de descargarlo.</p>
       <fieldset><legend>Datos del cliente</legend><div class="grid">
-        <label class="f">No. de cotización<input class="t" id="qNumero" placeholder="C-1-192"></label>
+        <label class="f">No. de cotización<input class="t" id="qNumero" placeholder="C-1-___"></label>
         <label class="f">Para (cliente o empresa)<input class="t" id="qPara" placeholder="Nombre del cliente o razón social"></label>
         <label class="f">NIT o cédula<input class="t" id="qNit" placeholder="900.000.000-0"></label>
         <label class="f">Fecha<input class="t" id="qFecha" type="date"></label>
-        <label class="f">Saludo<input class="t" id="qSaludo" placeholder="Estimado Edgar y Olga"></label>
-        <label class="f">Ubicación del proyecto<input class="t" id="qUbic" placeholder="en el condominio Doral del municipio de Cartagena, Bolívar"></label>
+        <label class="f">Saludo<input class="t" id="qSaludo" placeholder="Estimado(a) …"></label>
+        <label class="f">Ubicación del proyecto<input class="t" id="qUbic" placeholder="en el conjunto … del municipio de …"></label>
         <label class="f">Ciudad de emisión<input class="t" id="qCiudad" value="Barranquilla"></label>
         <label class="f">Operador de red<input class="t" id="qOR" value="Air-e"></label>
       </div></fieldset>
@@ -191,8 +191,8 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
         <label class="f">Marca del inversor (garantía)<input class="t" id="qMarca"></label>
       </div></fieldset>
       <fieldset><legend>Asesor comercial</legend><div class="grid">
-        <label class="f">Nombre<input class="t" id="qAsesor" placeholder="María Alejandra Saltarín"></label>
-        <label class="f">Correo<input class="t" id="qAsCorreo" placeholder="msaltarin@salva-energy.com"></label>
+        <label class="f">Nombre<input class="t" id="qAsesor" placeholder="Nombre del asesor"></label>
+        <label class="f">Correo<input class="t" id="qAsCorreo" placeholder="correo@salva-energy.com"></label>
         <label class="f">Teléfono<input class="t" id="qAsTel" inputmode="tel" placeholder="3185160621"></label>
       </div></fieldset>
       <div class="bar">
@@ -209,10 +209,10 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261214b"></script>
-<script src="core.js?v=20261214b"></script>
-<script src="deckhtml.js?v=20261214b"></script>
-<script src="cotizacion.js?v=20261214b"></script>
+<script src="assets.js?v=20261214c"></script>
+<script src="core.js?v=20261214c"></script>
+<script src="deckhtml.js?v=20261214c"></script>
+<script src="cotizacion.js?v=20261214c"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -269,7 +269,7 @@ async function loadFile(f) {
     D = extract(wb); E = quoteEquipos(wb);
     fileBase = f.name.replace(/\.[^.]+$/, '').replace(/^An[aá]lisis[_ ]econ[oó]mico[_ ]?/i, '').replace(/_/g, ' ').trim() || 'proyecto';
     $('dropT').textContent = f.name; $('dropS').textContent = 'Clic para cambiar de archivo';
-    if (!$('cliente').value.trim()) $('cliente').value = fileBase; // se toma del nombre del Excel; se puede cambiar
+    nuevoCliente(); // cada Excel es un cliente nuevo: no se arrastra nada del anterior
     if (D.missing.length) { $('m1').className = 'msg err'; $('m1').textContent = 'Faltan hojas: ' + D.missing.join(', ') + '. Esas diapositivas saldrán vacías.'; }
     else { $('m1').className = 'msg ok'; $('m1').textContent = 'Listo: se leyeron las ' + sheetNamesToRead(names).length + ' hojas.'; }
     ['st2', 'st3', 'st4'].forEach(id => $(id).classList.remove('off'));
@@ -278,6 +278,17 @@ async function loadFile(f) {
     $('m1').className = 'msg err'; $('m1').textContent = 'No pude leer ese archivo como Excel (' + (e.message || e) + ').';
   }
 }
+// Limpia todo lo que es de un cliente (portada, fotos, TR, datos de la cotización) al cargar otro Excel.
+// Se conservan solo los datos de Salva: ciudad de emisión, operador de red, tipo de sistema y el asesor.
+function nuevoCliente() {
+  ['ubicacion', 'trKva', 'qNumero', 'qNit', 'qSaludo', 'qUbic'].forEach(id => { $(id).value = ''; });
+  $('cliente').value = fileBase; $('qPara').value = fileBase;
+  { const n = new Date(); $('qFecha').value = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); }
+  foto = null; $('prev').hidden = true; $('quitar').hidden = true; $('fimg').value = '';
+  fotoTR = null; $('prevTR').hidden = true; $('quitarTR').hidden = true; $('fimgTR').value = '';
+}
+// que el navegador no rellene los campos con datos de otra sesión
+document.querySelectorAll('input:not([type=file]):not([type=checkbox]), textarea').forEach(i => i.setAttribute('autocomplete', 'off'));
 $('fx').addEventListener('change', e => e.target.files[0] && loadFile(e.target.files[0]));
 const drop = $('drop');
 drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
