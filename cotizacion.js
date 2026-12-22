@@ -120,7 +120,7 @@ function quoteDefaults(D, E) {
   return {
     kwp: String(kwp).replace('.', ','),
     prod: String(Math.floor(D.s5.produccion || 0)),
-    paneles: `${p.q || D.s5.np} Paneles solares${p.bifacial ? ' Bifaciales' : ''} ${p.w || D.s5.pm}W${p.marca ? ', marca ' + p.marca : ''}`,
+    paneles: !(p.q || D.s5.np) ? '' : `${p.q || D.s5.np} Paneles solares${p.bifacial ? ' Bifaciales' : ''} ${p.w || D.s5.pm}W${p.marca ? ', marca ' + p.marca : ''}`,
     inversores: (E.inversores.length ? E.inversores : [{ q: 1, kw: '', fase: '', marca: '' }]).map(i =>
       `${i.q} Inversor${i.q > 1 ? 'es' : ''} ${i.hibrido ? 'híbrido' : 'on grid'}${i.fase ? ' ' + i.fase : ''} con smart meter y aplicación, capacidad mínima de ${i.kw ? i.kw.replace('.', ',') + 'kW' : ''}${i.marca ? ', marca ' + i.marca : ''}.`).join('\n'),
   };

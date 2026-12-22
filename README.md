@@ -2,7 +2,7 @@
 
 Página web que lee el Excel de análisis económico de un sistema solar fotovoltaico y arma la presentación de análisis conceptual (14 diapositivas).
 
-- Paso 1: subir el Excel (.xlsx) con la estructura de siempre.
+- Paso 1: subir el Excel (.xlsx) con la estructura de siempre, o una propuesta ya hecha en PowerPoint (.pptx) o PDF.
 - Paso 2: escribir cliente y ubicación de la portada y cargar la foto del área.
 - Paso 3: revisar los valores leídos (cada campo indica su celda de origen).
 - Paso 4: retocar textos y tablas sobre las diapositivas y descargar en PDF o en PowerPoint editable.
@@ -16,8 +16,18 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 | `index.html` | La página y su lógica |
 | `core.js` | Lectura del Excel (`extract`) y armado de las diapositivas (`build`) |
 | `deckhtml.js` | Dibuja las mismas diapositivas en HTML editable para la vista previa y el PDF |
+| `propuesta.js` | Lee una propuesta ya hecha (.pptx o .pdf) y arma los mismos datos que `extract` |
 | `assets.js` | Logos y fotos fijas, en base64 (se sube aparte por su tamaño) |
 | Librerías (desde cdnjs y jsDelivr) | SheetJS 0.18.5, PptxGenJS 3.12.0, jsPDF 2.5.1, html2canvas 1.4.1 |
+
+## Leer una propuesta en PowerPoint o PDF
+
+- Todo se busca por títulos y etiquetas («Tamaño del Sistema», «PV antes IVA», «Flujo de caja»…), sin depender del número de diapositiva.
+- PowerPoint: las gráficas se leen con sus datos y siguen siendo editables. PDF: las gráficas se copian como imagen, salvo en los PDF descargados de esta página, que llevan guardados los datos de las gráficas y una capa de texto invisible.
+- PDF solo de imágenes (los que descargaba antes esta página): se reconoce el texto con Tesseract; tarda cerca de un minuto y conviene revisar las cifras.
+- Lo que no está en la propuesta queda vacío y se avisa; también se avisa si los totales no cuadran entre sí.
+- La propuesta no separa paneles de inversor ni trae administración, imprevistos y utilidad: en la cotización van en una sola línea.
+- Librerías que se cargan solo al usarlas: JSZip 3.10.1, pdf.js 3.11.174, Tesseract.js 5.1.1.
 
 ## Celdas que se leen
 

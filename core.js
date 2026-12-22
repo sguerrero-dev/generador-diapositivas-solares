@@ -240,7 +240,13 @@ function title(slide, text, o = {}) {
   slide.addText(text, Object.assign({ x: 0.5, y: 0.35, w: 9.5, h: 0.75, fontFace: FT, fontSize: 30, bold: true, color: C.navy, charSpacing: 3, margin: 0 }, o));
 }
 
+function recorteGraf(slide, a, b) { // imagen centrada en la caja, con su proporción
+  const r = a.w / a.h; let w = b.w, h = w / r; if (h > b.h) { h = b.h; w = h * r; }
+  slide.addImage({ data: a.data, x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h });
+}
+
 function build(D, opts) {
+  const gim = D.img || {};
   const pptx = opts.deck || new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5 in
   pptx.title = 'Análisis conceptual sistema solar ' + (opts.cliente || '');
@@ -271,7 +277,7 @@ function build(D, opts) {
   s.addText('Consumo supuesto de energía (Basado en cuadro de Cargas y tarifa de la zona)', { x: 0.65, y: 0.95, w: 11, h: 0.4, fontFace: FB, fontSize: 16, color: C.ink, margin: 0 });
   img(s, 'icon', 12.4, 0.3, 0.55, 0.55);
   const cf = D.s3.unidad === 'millones' ? '"$" #,##0.00' : '"$" #,##0';
-  s.addChart([
+  if (gim.s3) recorteGraf(s, gim.s3, { x: 0.9, y: 1.5, w: 10.8, h: 4.0 }); else s.addChart([
     { type: 'bar', data: [{ name: 'Costo energía', labels: D.s3.meses, values: D.s3.costo }], options: { barGapWidthPct: 40, chartColors: [C.bar], showValue: true, dataLabelFormatCode: cf, dataLabelFontSize: 8, dataLabelPosition: 'outEnd' } },
     { type: 'line', data: [{ name: 'Consumo actual (kWh-mes)', labels: D.s3.meses, values: D.s3.consumo }], options: { chartColors: [C.navy], lineSize: 1.5, lineDataSymbol: 'none', secondaryValAxis: true, secondaryCatAxis: true } },
   ], { x: 0.9, y: 1.5, w: 10.8, h: 4.0, showLegend: true, legendPos: 'b', legendFontSize: 9, showTitle: true, title: 'Costo de la energia en ' + D.s3.unidad + ' de pesos', titleFontSize: 11, titleColor: '595959', catAxisLabelFontSize: 9,
@@ -356,12 +362,12 @@ function build(D, opts) {
   s.addText([L('Promedio consumo red :'), L(`${fmt(D.s5.consumo)} kWh-mes`), L('Importación futura:'), { text: `${fmt(D.s5.importada)} kWh-mes` }],
     { x: 2.75, y: 5.05, w: 4.1, h: 1.9, fontFace: FB, fontSize: 14, color: C.ink, margin: 0, valign: 'top', paraSpaceAfter: 3 });
   const hrs = Array.from({ length: 24 }, (_, i) => String(i + 1));
-  s.addShape('rect', { x: 6.89, y: 2.15, w: 6.07, h: 3.07, fill: { color: 'E7E7E7' } });
-  s.addChart('area', [
+  if (!gim.s5) s.addShape('rect', { x: 6.89, y: 2.15, w: 6.07, h: 3.07, fill: { color: 'E7E7E7' } });
+  if (gim.s5) recorteGraf(s, gim.s5, { x: 6.89, y: 2.15, w: 6.07, h: 3.07 }); else s.addChart('area', [
     { name: 'Consumo horario', labels: hrs, values: D.s5.horaConsumo },
     { name: 'Producción Horaria', labels: hrs, values: D.s5.horaProd },
   ], { x: 6.89, y: 2.15, w: 6.07, h: 3.07, chartColors: [C.navy, C.bar], chartColorsOpacity: 90, showTitle: true, title: 'Funcionamiento Sistema Solar', titleFontSize: 13, titleColor: '262626', titleBold: true, showLegend: true, legendPos: 'b', legendFontSize: 8, valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, valAxisLabelFormatCode: '#,##0', valGridLine: { style: 'none' }, plotArea: { fill: { color: 'E7E7E7' } } });
-  const call = (t, x, y, w, col = '262626') => s.addText(t, { x, y, w, h: 0.55, fontFace: FB, fontSize: 9, color: col, margin: 0 });
+  const call = (t, x, y, w, col = '262626') => gim.s5 || s.addText(t, { x, y, w, h: 0.55, fontFace: FB, fontSize: 9, color: col, margin: 0 });
   call(`Energia Importada\n${fmt(D.s5.importada)} kWh-mes\n(${pct(D.s5.importadaPct)})`, 7.6, 2.55, 1.5);
   call(`Excedentes\n${fmt(D.s5.excedentes)}  kWh-mes\n(${pct(D.s5.excedentesPct)})`, 10.3, 2.45, 1.4);
   call(`Autoconsumo\n${fmt(D.s5.autoconsumo)} kWh-mes\n(${pct(D.s5.autoconsumoPct)})`, 11.35, 3.25, 1.5);
@@ -377,7 +383,7 @@ function build(D, opts) {
   s.addShape('rect', { x: 0, y: 0, w: W, h: 0.85, fill: { color: C.green } });
   img(s, 'icon', 12.55, 0.2, 0.45, 0.45);
   s.addText('Así se vería la factura de energía', { x: 0.35, y: 1.05, w: 9, h: 0.5, fontFace: FT, fontSize: 18, bold: true, color: C.deep, margin: 0 });
-  s.addChart([
+  if (gim.s6) recorteGraf(s, gim.s6, { x: 0.5, y: 1.7, w: 12.3, h: 4.6 }); else s.addChart([
     { type: 'bar', data: [
       { name: 'Factura Actual Aire', labels: D.s6.meses, values: D.s6.actual },
       { name: 'Costo ESFV', labels: D.s6.meses, values: D.s6.costoESFV },
@@ -424,18 +430,18 @@ function build(D, opts) {
     s.addTable(tr, { x: 6.95, y, w: 5.9, colW: [3.6, 2.3], fontFace: FB, fontSize: 10, color: C.ink, rowH: 0.26, margin: [0, 0.08, 0, 0.08], valign: 'middle' });
   };
   kt([['Costos asumidos por el cliente'], ['Costos estimados anuales de O&M', money(D.s8.omAnual).replace('$ ', '$')], ['Costos estimados  de O&M en 5 años', money(D.s8.om5).replace('$ ', '$')]], 0.15);
-  kt([['Ahorros esperados con la planta solar'], ['Ahorros anuales estimados', money(D.s8.ahorroAnual)], ['Ahorros estimados en 10 años', money(D.s8.ahorro10)], ['Tiempo de retorno de la inversión', (D.s8.retorno != null ? D.s8.retorno.toFixed(1).replace('.', ',') : '') + ' años']], 1.1);
+  kt([['Ahorros esperados con la planta solar'], ['Ahorros anuales estimados', money(D.s8.ahorroAnual)], [`Ahorros estimados en ${D.s8.ahorroAnios || 10} años`, money(D.s8.ahorro10)], ['Tiempo de retorno de la inversión', (D.s8.retorno != null ? D.s8.retorno.toFixed(1).replace('.', ',') : '') + ' años']], 1.1);
   s.addText('FLUJO ACUMULADO', { x: 9.0, y: 2.35, w: 4, h: 0.3, fontFace: FB, fontSize: 11, bold: true, color: '7F7F7F', charSpacing: 3, align: 'center', margin: 0 });
-  s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.s8.anios, values: D.s8.acum }], { x: 8.4, y: 2.6, w: 4.8, h: 2.75, chartColors: [C.green], barGapWidthPct: 60, showValue: true, dataLabelFontSize: 6, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 7, catAxisLabelFontSize: 7, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
+  if (gim.s8) recorteGraf(s, gim.s8, { x: 8.4, y: 2.6, w: 4.8, h: 2.75 }); else s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.s8.anios, values: D.s8.acum }], { x: 8.4, y: 2.6, w: 4.8, h: 2.75, chartColors: [C.green], barGapWidthPct: 60, showValue: true, dataLabelFontSize: 6, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 7, catAxisLabelFontSize: 7, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
   const vb = (t, b, a = 'right') => ({ text: t, options: { bold: !!b, align: a, fill: b ? { color: C.lime } : undefined } });
-  const vRows = [[vb('Valores Corrientes', 1, 'center'), vb('5 años', 1, 'center'), vb('20 años', 1, 'center')],
+  const vRows = [[vb('Valores Corrientes', 1, 'center'), vb((D.s8.cols || ['5 años'])[0], 1, 'center'), vb((D.s8.cols || [0, '20 años'])[1], 1, 'center')],
     [vb('Situación Actual', 0, 'center'), vb(money(D.s8.vc.actual[0])), vb(money(D.s8.vc.actual[1]))],
     [vb('Costo ESF', 0, 'center'), vb(money(D.s8.vc.esf[0])), vb(money(D.s8.vc.esf[1]))],
     [vb('Ahorro', 0, 'center'), vb(money(D.s8.vc.ahorro[0])), vb(money(D.s8.vc.ahorro[1]))],
     [vb('% ahorro', 0, 'center'), vb(pct(D.s8.vc.pct[0])), vb(pct(D.s8.vc.pct[1]))]];
   s.addTable(vRows, { x: 1.0, y: 3.35, w: 5.2, colW: [1.8, 1.7, 1.7], fontFace: FB, fontSize: 10, color: C.ink, rowH: 0.26, margin: [0, 0.08, 0, 0.08], valign: 'middle' });
   s.addText('*Ahorro sin descontar beneficios tributarios', { x: 1.0, y: 4.85, w: 5, h: 0.3, fontFace: FB, fontSize: 10, color: C.ink, margin: 0 });
-  kt([['Financiamiento'], ['Cuota fija', money(Math.round((D.s8.cuota || 0) / 1000) * 1000)], ['Condiciones', D.s8.condiciones]], 5.5);
+  kt([['Financiamiento'], ['Cuota fija', D.s8.cuota == null ? '' : money(Math.round(D.s8.cuota / 1000) * 1000)], ['Condiciones', D.s8.condiciones]], 5.5);
   img(s, 'icon', 0.6, 6.4, 0.5, 0.5);
 
   // Indicadores económicos — Financiamiento
@@ -446,13 +452,13 @@ function build(D, opts) {
     tb2(s, [['Ahorros esperados con la planta solar'], ['Ahorros estimados en 5 años', money(D.fin.ahorro5)]], 4.26, 1.4, 8.57, [5.0, 3.57]);
     tb2(s, [['Financiamiento'], ['Cuota', money(D.s8.cuota)], ['Condiciones', D.s8.condiciones.replace(' E.A.', '')]], 4.26, 2.3, 8.57, [5.0, 3.57]);
     const fv = (t, b, a = 'right') => ({ text: t, options: { bold: !!b, align: a, fill: b ? { color: 'DDF3D3' } : undefined, border: { type: 'solid', pt: 0.5, color: '000000' } } });
-    const fr = [[fv('Descripción', 1, 'center'), fv('5 años', 1, 'center'), fv('20 años', 1, 'center')],
+    const fr = [[fv('Descripción', 1, 'center'), fv((D.fin.cols || ['5 años'])[0], 1, 'center'), fv((D.fin.cols || [0, '20 años'])[1], 1, 'center')],
       [fv('Situación Actual', 0, 'center'), fv(money(D.fin.vc.actual[0])), fv(money(D.fin.vc.actual[1]))],
       [fv('Costo ESF', 0, 'center'), fv(money(D.fin.vc.esf[0])), fv(money(D.fin.vc.esf[1]))],
       [fv('Ahorro', 0, 'center'), fv(money(D.fin.vc.ahorro[0])), fv(money(D.fin.vc.ahorro[1]))],
       [fv('% ahorro', 0, 'center'), fv(pct(D.fin.vc.pct[0]), 0, 'center'), fv(pct(D.fin.vc.pct[1]), 0, 'center')]];
     s.addTable(fr, { x: 0.46, y: 3.68, w: 4.37, colW: [1.45, 1.46, 1.46], fontFace: FB, fontSize: 9.5, color: C.ink, rowH: 0.3, margin: [0, 0.06, 0, 0.06], valign: 'middle' });
-    s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.fin.anios, values: D.fin.acum }], { x: 5.03, y: 3.46, w: 7.81, h: 3.26, chartColors: [C.green], barGapWidthPct: 60, showTitle: true, title: 'Flujo acumulado', titleFontSize: 13, titleColor: '7F7F7F', titleBold: true, showValue: true, dataLabelFontSize: 7, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
+    if (gim.fin) recorteGraf(s, gim.fin, { x: 5.03, y: 3.46, w: 7.81, h: 3.26 }); else s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.fin.anios, values: D.fin.acum }], { x: 5.03, y: 3.46, w: 7.81, h: 3.26, chartColors: [C.green], barGapWidthPct: 60, showTitle: true, title: 'Flujo acumulado', titleFontSize: 13, titleColor: '7F7F7F', titleBold: true, showValue: true, dataLabelFontSize: 7, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
     s.addText('*Ahorro sin descontar beneficios tributarios\n** Valores estimados de O&M para cálculo de indicadores financieros IVA incluido', { x: 0.34, y: 6.6, w: 7.5, h: 0.7, fontFace: FB, fontSize: 12, color: C.ink, margin: 0 });
     img(s, 'icon', 12.25, 6.71, 0.59, 0.62);
   }
