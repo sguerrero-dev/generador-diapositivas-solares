@@ -135,8 +135,13 @@ function fechaLarga(iso) {
 function quoteHTML(D, f) {
   const B = v => `<b>${qesc(v)}</b>`;
   const F = fechaLarga(f.fecha);
-  const O = f.oferta || { items: D.s7.detalle.map(r => ({ desc: String(r[0]).toUpperCase(), qty: 1, e: r[2], a: r[1] })), total: D.s7.total[1], iva: D.s7.total[1] - D.s7.total[0], bruto: D.s7.total[0] };
-  const items = O.items.map((r, i) => `<tr data-iva="${r.a > 0 ? Math.round((r.e - r.a) / r.a * 1e6) / 1e6 : 0}"><td class="c">${i + 1}</td><td>${qesc(r.desc)}</td><td class="r">${qnum(r.qty)}</td><td class="r qv"><b>${qnum(r.e)}</b></td></tr>`).join('');
+  let O = f.oferta || { items: D.s7.detalle.map(r => ({ desc: String(r[0]).toUpperCase(), qty: 1, e: r[2], a: r[1] })), total: D.s7.total[1], iva: D.s7.total[1] - D.s7.total[0], bruto: D.s7.total[0] };
+  // ítem opcional: trámite UPME (valor con IVA del 19 %); si va, suma al total y sale de «No incluye»
+  if (f.upme) {
+    const e = f.upme.valor || 0, a = Math.round(e / 1.19 * 100) / 100, r2 = v => Math.round(v * 100) / 100;
+    O = { items: [...O.items, { desc: f.upme.desc, qty: 1, e, a, k: 0.19, upme: 1 }], total: r2(O.total + e), iva: r2(O.iva + e - a), bruto: r2(O.bruto + a) };
+  }
+  const items = O.items.map((r, i) => `<tr${r.upme ? ' data-upme="1"' : ''} data-iva="${r.k ? r.k : r.a > 0 ? Math.round((r.e - r.a) / r.a * 1e6) / 1e6 : 0}"><td class="c">${i + 1}</td><td>${qesc(r.desc)}</td><td class="r">${qnum(r.qty)}</td><td class="r qv"><b>${qnum(r.e)}</b></td></tr>`).join('');
   const bruto = O.bruto, total = O.total, iva = O.iva;
   const pagoTxt = l => { const t = String(l).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     return /anticipo/.test(t) ? 'Anticipo' : /inversor/.test(t) ? 'Con llegada de inversor' : /panel|estructura/.test(t) ? 'Con llegada de estructura y paneles' : /instalaci/.test(t) ? 'Con instalación realizada y probada' : String(l).trim(); };
@@ -178,7 +183,7 @@ function quoteHTML(D, f) {
   <h3>Trámites ante el Operador de Red</h3>
   <ul><li>Gestión del proceso de conexión del sistema ante el operador de red <b>${qesc(f.operador)}</b>.</li><li>Radicación de documentación técnica.</li><li>Seguimiento al proceso hasta la aprobación de conexión.</li></ul>
   <h3>NO INCLUYE:</h3>
-  <ul><li>Acabados estéticos no contemplados.</li><li>Servicios externos al sistema no detallados.</li><li>Conexión de punto de datos.</li><li>Trámite ante la UPME.</li></ul><br>
+  <ul><li>Acabados estéticos no contemplados.</li><li>Servicios externos al sistema no detallados.</li><li>Conexión de punto de datos.</li>${f.upme ? '' : '<li>Trámite ante la UPME.</li>'}</ul><br>
   <div class="qofer"><p><b>2 OFERTA ECONÓMICA:</b></p>
   <p>SALVA ENERGY presenta a continuación la oferta económica de los servicios descritos:</p>
   <table class="qtab"><thead><tr><th>Ítem</th><th>Descripción</th><th>Cantidad</th><th>Vr. Total</th></tr></thead><tbody>${items}</tbody></table>
