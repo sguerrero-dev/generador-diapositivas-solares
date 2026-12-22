@@ -185,7 +185,7 @@ function quoteHTML(D, f) {
   <table class="qtot"><tr><th>Total Bruto</th><td data-t="bruto"><b>${qnum(bruto)}</b></td></tr><tr><th>Subtotal</th><td data-t="bruto"><b>${qnum(bruto)}</b></td></tr><tr><th>IVA 0%</th><td>0,00</td></tr><tr><th>IVA 19%</th><td data-t="iva"><b>${qnum(iva)}</b></td></tr><tr class="qgt"><th>Total a Pagar</th><td data-t="total"><b>${qnum(total)}</b></td></tr></table></div>
 
   <p class="qsec">3 &nbsp; TIEMPO DE ENTREGA:</p>
-  <ul><li>Diseño: 2-5 días hábiles</li><li>Procura de equipos: 10-30 días hábiles</li><li>Instalación: 5-15 días hábiles</li><li>Pruebas y puesta en servicio: 5-7 días hábiles</li><li>Trámites ante OR: 3-6 meses</li><li>Trámite ante UPME: 4-8 meses</li></ul>
+  <ul><li>Diseño: 15 días calendario</li><li>Procura de equipos: 15 días calendario</li><li>Instalación: 15 días calendario</li><li>Pruebas y puesta en servicio: 8 días calendario</li><li>Trámites ante OR: 3-6 meses</li><li>Trámite ante UPME: 6-12 meses</li></ul>
   <p class="qsec">4 &nbsp; GARANTÍA DE LAS INSTALACIONES:</p>
   <ul><li>Estructura de paneles: 10 años</li><li>Materiales e instalación: 2 años</li><li>Paneles solares: 12 años de fabricación, 25 años de garantía de producción</li><li>Inversor: 10 años de garantía${f.marcaInv ? ' (Marca ' + qesc(f.marcaInv) + ')' : ''}</li></ul>
   <p class="qsec">5 &nbsp; CONDICIONES COMERCIALES:</p>
