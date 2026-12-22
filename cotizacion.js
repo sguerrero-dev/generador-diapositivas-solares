@@ -187,7 +187,7 @@ function quoteHTML(D, f) {
   <p class="qsec">3 &nbsp; TIEMPO DE ENTREGA:</p>
   <ul><li>Diseño: 15 días calendario</li><li>Procura de equipos: 15 días calendario</li><li>Instalación: 15 días calendario</li><li>Pruebas y puesta en servicio: 8 días calendario</li><li>Trámites ante OR: 3-6 meses</li><li>Trámite ante UPME: 6-12 meses</li></ul>
   <p class="qsec">4 &nbsp; GARANTÍA DE LAS INSTALACIONES:</p>
-  <ul><li>Estructura de paneles: 10 años</li><li>Materiales e instalación: 2 años</li><li>Paneles solares: 12 años de fabricación, 25 años de garantía de producción</li><li>Inversor: 10 años de garantía${f.marcaInv ? ' (Marca ' + qesc(f.marcaInv) + ')' : ''}</li></ul>
+  <ul><li>Estructura de paneles: 10 años</li><li>Materiales e instalación: 2 años</li><li>Paneles solares: 12 años de fabricación, 30 años de garantía de producción</li><li>Inversor: 10 años de garantía</li></ul>
   <p class="qsec">5 &nbsp; CONDICIONES COMERCIALES:</p>
   <p><b>5.1 FORMA DE PAGO:</b></p>
   ${pagos}<br>

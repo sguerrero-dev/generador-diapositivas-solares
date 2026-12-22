@@ -205,7 +205,6 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
         <label class="f">Tipo de sistema (texto del alcance)<input class="t" id="qTipo" value="conectado a red (sin baterías, es decir sin respaldo de energía en caso de interrupción con el operador de red)"></label>
         <label class="f">Paneles<input class="t" id="qPaneles"></label>
         <label class="f">Inversores (uno por línea)<textarea class="t" id="qInv"></textarea></label>
-        <label class="f">Marca del inversor (garantía)<input class="t" id="qMarca"></label>
       </div></fieldset>
       <fieldset><legend>Asesor comercial</legend><div class="grid">
         <label class="f">Nombre<input class="t" id="qAsesor" placeholder="Nombre del asesor"></label>
@@ -227,11 +226,11 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
-<script src="assets.js?v=20261222b"></script>
-<script src="core.js?v=20261222b"></script>
-<script src="deckhtml.js?v=20261222b"></script>
-<script src="cotizacion.js?v=20261222b"></script>
-<script src="propuesta.js?v=20261222b"></script>
+<script src="assets.js?v=20261222c"></script>
+<script src="core.js?v=20261222c"></script>
+<script src="deckhtml.js?v=20261222c"></script>
+<script src="cotizacion.js?v=20261222c"></script>
+<script src="propuesta.js?v=20261222c"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -527,7 +526,6 @@ $('pdf').addEventListener('click', async () => {
 function quoteFill() {
   const q = quoteDefaults(D, E);
   $('qKwp').value = q.kwp; $('qProd').value = q.prod; $('qPaneles').value = q.paneles; $('qInv').value = q.inversores;
-  $('qMarca').value = (E.inversores[0] && E.inversores[0].marca) || '';
   if (!$('qPara').value.trim() && $('cliente').value.trim()) $('qPara').value = $('cliente').value.trim();
 }
 const qv = id => $(id).value.trim();
@@ -536,7 +534,7 @@ function quoteRender() {
   if ($('pWord').hidden) { qDirty = true; return; } // se arma al abrir el editor de Word (necesita estar visible para repartir páginas)
   const f = { numero: qv('qNumero') || 'C-1-___', para: qv('qPara') || '________', nit: qv('qNit') || '________', fecha: $('qFecha').value, ciudad: qv('qCiudad') || 'Barranquilla',
     saludo: qv('qSaludo') || 'Estimado cliente', ubicacion: qv('qUbic') || 'en ________', operador: qv('qOR') || 'Air-e', kwp: qv('qKwp'), prod: qv('qProd'),
-    tipoSistema: qv('qTipo'), paneles: qv('qPaneles'), inversores: $('qInv').value, marcaInv: qv('qMarca'), asesor: qv('qAsesor') || '________', asesorCorreo: qv('qAsCorreo'), asesorTel: qv('qAsTel'), oferta: E && E.oferta };
+    tipoSistema: qv('qTipo'), paneles: qv('qPaneles'), inversores: $('qInv').value, asesor: qv('qAsesor') || '________', asesorCorreo: qv('qAsCorreo'), asesorTel: qv('qAsTel'), oferta: E && E.oferta };
   // Reparte el contenido en páginas carta según el espacio disponible
   const tmp = document.createElement('div'); tmp.innerHTML = quoteHTML(D, f);
   const blocks = [...tmp.firstElementChild.children], host = $('qdoc'); host.innerHTML = '';
