@@ -48,6 +48,8 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 
 Sección «Cotización» (paso 5): arma la cotización de 3 páginas con el texto fijo de Salva Energy. Lo variable sale del Excel (kWp y producción de Cálculos/Liquidación, paneles e inversores de Capex completo, tabla de oferta, IVA, total y forma de pago de SIGO) o de los campos del formulario (número, cliente, NIT, fecha, saludo, ubicación, operador de red, asesor). El documento se puede editar antes de descargarlo en PDF. Archivo: `cotizacion.js`.
 
+El número de cotización (`SE-DDMMAAAA###`) sale solo y se aparta al descargar en la lista **Contratos** de SharePoint. El código está en `generador-contratos/consecutivo.js`, que esta página carga por ruta relativa.
+
 ## Uso fuera de claude.ai
 
 Dentro de claude.ai la descarga usa la capacidad `downloads` de los artefactos. Fuera de claude.ai (por ejemplo en GitHub Pages) la página descarga los archivos de forma normal, así que basta con publicar esta carpeta tal cual.

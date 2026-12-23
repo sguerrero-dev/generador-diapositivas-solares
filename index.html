@@ -190,7 +190,7 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
       <h2>Cotización en Word</h2>
       <p class="hint">Se arma con el mismo archivo. Lo que va en negrilla en el documento cambia por proyecto: sale del Excel, de la propuesta o de estos campos; el resto es el texto fijo de Salva Energy. Puedes editar cualquier parte del documento haciendo clic en él antes de descargarlo.</p>
       <fieldset><legend>Datos del cliente</legend><div class="grid">
-        <label class="f">No. de cotización<input class="t" id="qNumero" placeholder="C-1-___"></label>
+        <div><label class="f">No. de cotización<input class="t" id="qNumero" placeholder="SE-________"></label><p class="hint" id="qNumM" style="margin:4px 0 0"></p></div>
         <label class="f">Para (cliente o empresa)<input class="t" id="qPara" placeholder="Nombre del cliente o razón social"></label>
         <label class="f">NIT o cédula<input class="t" id="qNit" placeholder="900.000.000-0"></label>
         <label class="f">Fecha<input class="t" id="qFecha" type="date"></label>
@@ -237,6 +237,8 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
 <script src="core.js?v=20261222d"></script>
 <script src="deckhtml.js?v=20261222d"></script>
 <script src="cotizacion.js?v=20261222d"></script>
+<script src="../generador-contratos/vendor/msal-browser.min.js"></script>
+<script src="../generador-contratos/consecutivo.js?v=20261223c"></script>
 <script src="propuesta.js?v=20261222d"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@9.5.1/dist/index.iife.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -349,6 +351,7 @@ function nuevoCliente() {
   ['ubicacion', 'trKva', 'qNumero', 'qNit', 'qSaludo', 'qUbic'].forEach(id => { $(id).value = ''; });
   $('cliente').value = fileBase; $('qPara').value = fileBase;
   { const n = new Date(); $('qFecha').value = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0'); }
+  numReg = { auto: true, usado: false, id: null }; numerarCot();
   fotos = []; renderFotos(); borradas.clear();
   fotoTR = null; $('prevTR').hidden = true; $('quitarTR').hidden = true; $('fimgTR').value = '';
 }
@@ -489,6 +492,7 @@ async function save(name, data) {
 }
 function errMsg(e) {
   const c = e && e.code;
+  if (c === 'repetido') return 'No se descargó: ' + e.message + '. Cámbialo o borra el campo para que salga solo.';
   return c === 'declined' ? 'Descarga cancelada.' : c === 'rate_limited' ? 'Ya hay una descarga pendiente; espera un momento y vuelve a intentar.'
     : c === 'unavailable' || c === 'host_unavailable' ? 'Esta vista no permite descargar archivos. Abre la página en claude.ai desde un navegador de computador.'
     : 'No se pudo generar o guardar el archivo (' + (c || (e && e.message) || e) + ').';
@@ -544,10 +548,42 @@ function quoteFill() {
   if (!$('qPara').value.trim() && $('cliente').value.trim()) $('qPara').value = $('cliente').value.trim();
 }
 const qv = id => $(id).value.trim();
+// Número automático SE-DDMMAAAA###: contador compartido con el generador de contratos (consecutivo.js)
+var numReg = { auto: true, usado: false, id: null };
+const fechaQ = () => { const [y, m, d] = $('qFecha').value.split('-').map(Number); return y ? new Date(y, m - 1, d) : new Date(); };
+const ponerNum = n => { $('qNumero').value = n; const b = document.querySelector('#qdoc .qno b'); if (b) b.textContent = n; };
+async function numerarCot() {
+  const R = numReg; if (!window.SE || !R.auto || R.usado) return;
+  const p = await SE.proximo(fechaQ()); if (R !== numReg || !R.auto || R.usado) return;
+  ponerNum(p.num); avisoCuenta(p);
+}
+function avisoCuenta(p) { // con qué cuenta se guarda, y botón para entrar o cambiarla
+  const m = $('qNumM'), b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'font:inherit;color:inherit;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer';
+  b.textContent = p.compartido ? 'Cambiar' : 'Entrar con mi cuenta de Salva';
+  b.onclick = async () => { try { await SE.cambiarCuenta(); numerarCot(); } catch (e) { m.textContent = 'No se pudo entrar: ' + SE.motivo(e) + '. '; m.append(b); } };
+  m.textContent = p.compartido ? `Automático. Queda apartado al descargar. Cuenta: ${SE.cuenta()}. ` : p.error && p.error.code !== 'sin-cuenta' ? `Automático, sin confirmar: ${SE.motivo(p.error)}. ` : 'Automático. Para confirmarlo y guardarlo: ';
+  m.append(b);
+}
+async function apartarNum() { // al descargar: aparta el número en SharePoint; devuelve el aviso si no se pudo
+  const R = numReg; if (!window.SE) return '';
+  if (!R.auto && !SE.es(qv('qNumero'))) return ''; // número escrito a mano con otro formato
+  try {
+    const tot = document.querySelector('#qdoc [data-t=total]');
+    const r = await SE.registrar({ ...R, num: qv('qNumero') || SE.armar(1, fechaQ()) }, { Estado: 'Cotización', Cliente: qv('qPara'), Documento: qv('qNit'), Fecha: $('qFecha').value.split('-').reverse().join('/'), kWp: Number(qv('qKwp').replace(',', '.')) || null, ValorTotal: tot ? qparse(tot.textContent) : null }, fechaQ());
+    R.id = r.id; R.usado = true; ponerNum(r.num); $('qNumM').textContent = 'Número guardado en SharePoint.'; return '';
+  } catch (e) {
+    if (e.code === 'repetido') throw e;
+    R.usado = true; SE.usarLocal(qv('qNumero'));
+    return ' El número no se guardó en SharePoint y podría repetirse en otro computador: ' + SE.motivo(e) + '.';
+  }
+}
+$('qNumero').addEventListener('input', () => { $('qNumM').textContent = ''; numReg = { auto: !qv('qNumero'), usado: false, id: null }; });
+$('qNumero').addEventListener('change', numerarCot);
+$('qFecha').addEventListener('change', numerarCot);
 function quoteRender() {
   if (!D) return;
   if ($('pWord').hidden) { qDirty = true; return; } // se arma al abrir el editor de Word (necesita estar visible para repartir páginas)
-  const f = { numero: qv('qNumero') || 'C-1-___', para: qv('qPara') || '________', nit: qv('qNit') || '________', fecha: $('qFecha').value, ciudad: qv('qCiudad') || 'Barranquilla',
+  const f = { numero: qv('qNumero') || 'SE-________', para: qv('qPara') || '________', nit: qv('qNit') || '________', fecha: $('qFecha').value, ciudad: qv('qCiudad') || 'Barranquilla',
     saludo: qv('qSaludo') || 'Estimado cliente', ubicacion: qv('qUbic') || 'en ________', operador: qv('qOR') || 'Air-e', kwp: qv('qKwp'), prod: qv('qProd'),
     tipoSistema: qv('qTipo'), paneles: qv('qPaneles'), inversores: $('qInv').value, asesor: qv('qAsesor') || '________', asesorCorreo: qv('qAsCorreo'), asesorTel: qv('qAsTel'), oferta: E && E.oferta,
     upme: $('qUpme').checked ? { desc: qv('qUpmeDesc') || 'TRÁMITE UPME', valor: qparse(qv('qUpmeVal')) } : null };
@@ -581,6 +617,7 @@ $('qPdf').addEventListener('click', async () => {
   const shot = $('shot');
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    m.textContent = 'Apartando el número…'; const avisoNum = await apartarNum();
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'px', format: [816, 1056], hotfixes: ['px_scaling'], compress: true });
     const pages = [...document.querySelectorAll('#qdoc .qpage')];
@@ -595,7 +632,7 @@ $('qPdf').addEventListener('click', async () => {
     shot.innerHTML = '';
     const name = ('Cotizacion ' + (qv('qNumero') || '') + ' ' + (qv('qPara') || fileBase)).replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pdf';
     await save(name, doc.output('blob'));
-    m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;
+    m.className = 'msg ' + (avisoNum ? 'err' : 'ok'); m.textContent = 'Descargado: ' + name + '.' + avisoNum;
   } catch (e) { shot.innerHTML = ''; m.className = 'msg err'; m.textContent = errMsg(e); }
   finally { btn.disabled = false; }
 });
@@ -604,10 +641,10 @@ $('qDocx').addEventListener('click', async () => {
   const btn = $('qDocx'); btn.disabled = true; const m = $('mq'); m.className = 'msg'; m.textContent = 'Armando el Word…';
   try {
     if (!window.docx) throw new Error('No cargó la librería de Word. Recarga la página.');
-    const blob = await quoteDocx([...document.querySelectorAll('#qdoc .qpage')]);
+    const avisoNum = await apartarNum(); const blob = await quoteDocx([...document.querySelectorAll('#qdoc .qpage')]);
     const name = ('Cotizacion ' + (qv('qNumero') || '') + ' ' + (qv('qPara') || fileBase)).replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.docx';
     await save(name, blob);
-    m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;
+    m.className = 'msg ' + (avisoNum ? 'err' : 'ok'); m.textContent = 'Descargado: ' + name + '.' + avisoNum;
   } catch (e) { m.className = 'msg err'; m.textContent = errMsg(e); }
   finally { btn.disabled = false; }
 });
