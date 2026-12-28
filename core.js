@@ -1,7 +1,7 @@
 /* Generador de diapositivas Salva Energy — lectura del Excel y armado del PowerPoint.
    Usa los globales XLSX (SheetJS) y PptxGenJS. ASSETS viene de assets.js. */
 
-const SHEETS = ['Datos2', 'Área', 'Cálculos', 'Liquidación', 'SIGO', 'Capital propio', 'A O&M', 'Resumen', 'Capex completo', 'Prestamo 5 años', 'Análisis cliente financiamiento'];
+const SHEETS = ['Datos2', 'Área', 'Cálculos', 'Liquidación', 'SIGO', 'Capital propio', 'A O&M', 'Producción', 'Resumen', 'Capex completo', 'Prestamo 5 años', 'Análisis cliente financiamiento'];
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 function sheetNamesToRead(allNames) {
@@ -171,6 +171,33 @@ function extract(wb) {
   const r1000 = x => Math.round(x * 1.19 / 1000) * 1000;
   D.s8.omAnual = omFull >= 0 ? r1000(om[omFull]) : 0;
   D.s8.om5 = first >= 0 ? r1000(om.slice(first, first + 5).reduce((a, b) => a + b, 0)) : 0;
+  D.s8.omFuente = 'A O&M';
+  // Preferido: hoja Producción, bloque «Costos para el cliente»: Mantenimiento + Reposición + Operación mes a mes,
+  // desde el primer mes con O&M; 12 meses = anual, 60 meses = 5 años; × 1,19 (IVA) y redondeado a miles.
+  {
+    const cs = R.cells('Producción');
+    if (cs.length) {
+      const at = {}; cs.forEach(x => { at[x.r + ',' + x.c] = x.v; });
+      const n = (r, c) => { const v = at[r + ',' + c]; return typeof v === 'number' && isFinite(v) ? v : 0; };
+      const lab = (re, r0, r1) => cs.filter(x => x.c === 0 && x.r > r0 && x.r < r1 && typeof x.v === 'string' && re.test(x.v.trim())).sort((a, b) => a.r - b.r)[0];
+      const h = cs.filter(x => x.c === 0 && typeof x.v === 'string' && /^costos para el cliente/i.test(x.v.trim())).sort((a, b) => a.r - b.r)[0];
+      if (h) {
+        const tot = lab(/^total/i, h.r, h.r + 15), lim = tot ? tot.r : h.r + 12;
+        const rows = [/^mantenimiento/i, /^reposici/i, /^operaci/i].map(re => lab(re, h.r, lim)).filter(Boolean).map(x => x.r);
+        const meses = cs.filter(x => x.r === h.r && typeof x.v === 'number' && x.v > 30000).map(x => x.c).sort((a, b) => a - b); // columnas con fecha
+        let c0 = -1; for (const c of meses) { if (rows.some(r => n(r, c) > 0)) { c0 = c; break; } }
+        if (rows.length && c0 > 0) {
+          const sum = k => { let t = 0; for (let c = c0; c < c0 + k; c++) rows.forEach(r => { t += n(r, c); }); return t; };
+          const y1 = sum(12), y5 = sum(60);
+          if (y1 > 0) {
+            D.s8.omAnual = r1000(y1); D.s8.om5 = r1000(y5);
+            const d0 = at[h.r + ',' + c0]; D.s8.omFuente = 'Producción';
+            D.s8.omDesde = typeof d0 === 'number' && typeof XLSX !== 'undefined' ? XLSX.SSF.format('mmm-yy', d0) : '';
+          }
+        }
+      }
+    }
+  }
   const fl = R.row('Capital propio', 50, 'G', 'Z').map(n0);
   const fpos = fl.findIndex(x => x > 0);
   D.s8.ahorroAnual = fpos >= 0 ? fl[fpos] : 0;
