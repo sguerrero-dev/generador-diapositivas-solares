@@ -234,8 +234,8 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="assets.js?v=20261222d"></script>
-<script src="core.js?v=20261228c"></script>
-<script src="deckhtml.js?v=20261222d"></script>
+<script src="core.js?v=20261228d"></script>
+<script src="deckhtml.js?v=20261228d"></script>
 <script src="cotizacion.js?v=20261222d"></script>
 <script src="../generador-contratos/vendor/msal-browser.min.js"></script>
 <script src="../generador-contratos/consecutivo.js?v=20261223c"></script>
@@ -660,7 +660,7 @@ $('gen').addEventListener('click', async () => {
     const skip = new Set([...$('deck').querySelectorAll('.slidewrap')].map((w, i) => w.classList.contains('del') ? i : -1).filter(i => i >= 0));
     if (hdeck && skip.size === hdeck.hs.length) throw new Error('Todas las diapositivas están eliminadas.');
     build(D, Object.assign(opts(), { deck: hdeck ? new EditedPptx(real, hdeck, skip) : real }));
-    const blob = await real.write({ outputType: 'blob' });
+    const blob = await pptxEtiquetaUltimo(await real.write({ outputType: 'blob' }));
     const name = baseName() + '.pptx';
     await save(name, blob);
     m.className = 'msg ok'; m.textContent = 'Descargado: ' + name;

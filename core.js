@@ -425,14 +425,12 @@ function build(D, opts) {
       { name: 'Costo ESFV', labels: D.s6.meses, values: D.s6.costoESFV },
       { name: 'Factura Futura Aire', labels: D.s6.meses, values: D.s6.futura },
     ], options: { barGrouping: 'clustered', barGapWidthPct: 60, chartColors: [C.green, C.bar, C.navy] } },
-    { type: 'line', data: [
-      { name: 'Ahorro', labels: D.s6.meses, values: D.s6.ahorro },
-      // promedios de los meses mostrados: líneas horizontales; el valor va en la leyenda (millones, como el eje)
-      ...[['Promedio Actual', D.s6.actual], ['Promedio Futuro', D.s6.futura]].map(([nm, v]) => {
-        const xs = v.filter(x => typeof x === 'number' && isFinite(x)), m = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
-        return { name: `${nm} (${new Intl.NumberFormat('es-CO', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(m)})`, labels: D.s6.meses, values: D.s6.meses.map(() => m) };
-      }),
-    ], options: { chartColors: ['F2D64B', '262626', '7F7F7F'], lineSize: 1.5, lineDataSymbol: 'none' } },
+    { type: 'line', data: [{ name: 'Ahorro', labels: D.s6.meses, values: D.s6.ahorro }], options: { chartColors: ['F2D64B'], lineSize: 1.5, lineDataSymbol: 'none' } },
+    // promedios de los meses mostrados: líneas horizontales con su valor escrito en el último punto (millones, como el eje)
+    { type: 'line', data: [['Promedio Actual', D.s6.actual], ['Promedio Futuro', D.s6.futura]].map(([nm, v]) => {
+      const xs = v.filter(x => typeof x === 'number' && isFinite(x)), m = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+      return { name: nm, labels: D.s6.meses, values: D.s6.meses.map(() => m) };
+    }), options: { chartColors: ['262626', '7F7F7F'], lineSize: 1.25, lineDataSymbol: 'none', labelLast: true, dataLabelFormatCode: '#,##0.000' } },
   ], { x: 1.2, y: 1.7, w: 10.9, h: 4.6, showTitle: true, title: 'Comparativo Facturación de energia', titleFontSize: 11, titleColor: '595959', showLegend: true, legendPos: 'b', legendFontSize: 8, valAxisLabelFormatCode: '0.000', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' } });
   s.addText([{ text: 'Nota: ', options: { bold: true } }, { text: 'Los datos aquí presentados corresponden a una proyección de la factura de energía con y sin sistema solar fotovoltaico, la misma podrá variar dependiendo de los hábitos de consumo, y el valor de los precios de bolsa y tarifas de energía' }], { x: 1.0, y: 6.6, w: 11.8, h: 0.55, fontFace: FB, fontSize: 9.5, color: C.ink, margin: 0 });
 

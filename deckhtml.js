@@ -185,6 +185,10 @@ function chartSVG(parts, o, W, H) {
   // líneas
   series.filter(s => s.type === 'line').forEach(s => {
     out += `<polyline points="${s.d.values.map((v, i) => `${cx(i)},${yOf(s)(v)}`).join(' ')}" fill="none" stroke="${hex(s.color)}" stroke-width="${(s.po.lineSize || 2) * PT}"/>`;
+    if (s.po.labelLast && n) { // valor escrito en el último punto (p. ej. promedios)
+      const v = s.d.values[n - 1], px = cx(n - 1), py = yOf(s)(v), fz = (s.po.dataLabelFontSize || 9) * PT;
+      out += `<circle cx="${px}" cy="${py}" r="3.5" fill="${hex(s.color)}"/><text x="${px}" y="${py - 6}" text-anchor="middle" font-size="${fz}" font-weight="700" fill="${hex(s.color)}" ${F}>${xs(numFmt(s.po.dataLabelFormatCode || '0.000', v))}</text>`;
+    }
   });
   // leyenda
   if (o.showLegend) {
@@ -284,4 +288,33 @@ class EditedPptx {
       },
     };
   }
+}
+
+/* PowerPoint no permite, con PptxGenJS, etiquetar solo el último punto de una serie. Se ajusta el .pptx ya armado:
+   en las series de línea llamadas «Promedio …» se deja un punto y la etiqueta con el valor solo en el último mes. */
+async function pptxEtiquetaUltimo(blob, re = /^Promedio /) {
+  if (typeof JSZip === 'undefined') return blob;
+  const zip = await JSZip.loadAsync(blob);
+  const charts = Object.keys(zip.files).filter(f => /^ppt\/charts\/chart\d+\.xml$/.test(f));
+  let cambios = 0;
+  for (const f of charts) {
+    let x = await zip.file(f).async('string');
+    if (!/<c:v>Promedio /.test(x)) continue;
+    x = x.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, ser => {
+      const nm = (ser.match(/<c:tx>[\s\S]*?<c:v>([^<]*)<\/c:v>/) || [])[1] || '';
+      if (!re.test(nm) || !/<c:lineChart|<c:marker>/.test(ser)) return ser;
+      const n = +((ser.match(/<c:val>[\s\S]*?<c:ptCount val="(\d+)"/) || [])[1] || 0); if (!n) return ser;
+      const col = (ser.match(/<a:srgbClr val="([0-9A-Fa-f]{6})"/) || [])[1] || '262626';
+      const fill = `<c:spPr><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill></a:ln></c:spPr>`;
+      const dPt = `<c:dPt><c:idx val="${n - 1}"/><c:marker><c:symbol val="circle"/><c:size val="6"/>${fill}</c:marker><c:bubble3D val="0"/></c:dPt>`;
+      const off = '<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>';
+      const dLbls = `<c:dLbls><c:dLbl><c:idx val="${n - 1}"/><c:numFmt formatCode="#,##0.000" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>` +
+        `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="1"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="es-CO"/></a:p></c:txPr>` +
+        `<c:dLblPos val="t"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbl>${off}</c:dLbls>`;
+      cambios++;
+      return ser.replace(/<c:invertIfNegative val="\d"\/>/, '').replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/, '').replace(/(<\/c:marker>)/, `$1${dPt}${dLbls}`);
+    });
+    zip.file(f, x);
+  }
+  return cambios ? zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }) : blob;
 }
