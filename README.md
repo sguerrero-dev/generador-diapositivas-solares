@@ -36,7 +36,7 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 | Energía tradicional | Datos2 | filas «Consumo actual» y «Costo energía …» (unidad miles o millones según la etiqueta) y la fila de meses encima |
 | 4 · Requerimientos | Área / Cálculos | Área B3 (texto), Cálculos C47 |
 | 5 · Tamaño del sistema | Cálculos / Liquidación / Capex completo | D2, H3, D8; D2, D3, D6:E29, F32, F37, F38; B9:F16 |
-| 6 · Factura | Resumen | E12:Q17 (fila 14 desde F) |
+| 6 · Factura | Resumen | E12:Q17 (todas las filas con los meses de la fila 12); líneas «Promedio Actual» y «Promedio Futuro» = promedio de las filas 13 y 14 |
 | 7 · Valor de la planta | SIGO | tabla de precios (columnas «PV antes de IVA» / «PV IVA incluido») y «Flujo de caja», ubicadas por sus títulos |
 | 8 · Indicadores | Capital propio / Producción / Prestamo 5 años | G49:Z52, B61, B64:D67; O&M (ver abajo); L7, D5, D6 |
 | Disponibilidad en la red | — | capacidad del TR (kVA) y captura: se ingresan a mano |

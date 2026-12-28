@@ -98,7 +98,7 @@ function extract(wb) {
     meses: R.row('Resumen', 12, 'E', 'Q').map(mesLabel),
     actual: R.row('Resumen', 13, 'E', 'Q').map(n0),
     costoESFV: R.row('Resumen', 15, 'E', 'Q').map(n0),
-    futura: R.row('Resumen', 14, 'F', 'R').map(n0),
+    futura: R.row('Resumen', 14, 'E', 'Q').map(n0), // mismos meses que la fila 12 (E:Q); antes se leía corrida una columna
     ahorro: R.row('Resumen', 17, 'E', 'Q').map(n0),
   };
   // Diapositiva 7 y 9 — SIGO. Todo se ubica por títulos y por los datos, no por posición.
@@ -425,7 +425,14 @@ function build(D, opts) {
       { name: 'Costo ESFV', labels: D.s6.meses, values: D.s6.costoESFV },
       { name: 'Factura Futura Aire', labels: D.s6.meses, values: D.s6.futura },
     ], options: { barGrouping: 'clustered', barGapWidthPct: 60, chartColors: [C.green, C.bar, C.navy] } },
-    { type: 'line', data: [{ name: 'Ahorro', labels: D.s6.meses, values: D.s6.ahorro }], options: { chartColors: ['F2D64B'], lineSize: 1.5, lineDataSymbol: 'none' } },
+    { type: 'line', data: [
+      { name: 'Ahorro', labels: D.s6.meses, values: D.s6.ahorro },
+      // promedios de los meses mostrados: líneas horizontales; el valor va en la leyenda (millones, como el eje)
+      ...[['Promedio Actual', D.s6.actual], ['Promedio Futuro', D.s6.futura]].map(([nm, v]) => {
+        const xs = v.filter(x => typeof x === 'number' && isFinite(x)), m = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+        return { name: `${nm} (${new Intl.NumberFormat('es-CO', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(m)})`, labels: D.s6.meses, values: D.s6.meses.map(() => m) };
+      }),
+    ], options: { chartColors: ['F2D64B', '262626', '7F7F7F'], lineSize: 1.5, lineDataSymbol: 'none' } },
   ], { x: 1.2, y: 1.7, w: 10.9, h: 4.6, showTitle: true, title: 'Comparativo Facturación de energia', titleFontSize: 11, titleColor: '595959', showLegend: true, legendPos: 'b', legendFontSize: 8, valAxisLabelFormatCode: '0.000', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' } });
   s.addText([{ text: 'Nota: ', options: { bold: true } }, { text: 'Los datos aquí presentados corresponden a una proyección de la factura de energía con y sin sistema solar fotovoltaico, la misma podrá variar dependiendo de los hábitos de consumo, y el valor de los precios de bolsa y tarifas de energía' }], { x: 1.0, y: 6.6, w: 11.8, h: 0.55, fontFace: FB, fontSize: 9.5, color: C.ink, margin: 0 });
 
