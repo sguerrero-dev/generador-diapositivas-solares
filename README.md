@@ -38,10 +38,19 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 | 5 · Tamaño del sistema | Cálculos / Liquidación / Capex completo | D2, H3, D8; D2, D3, D6:E29, F32, F37, F38; B9:F16 |
 | 6 · Factura | Resumen | E12:Q17 (fila 14 desde F) |
 | 7 · Valor de la planta | SIGO | tabla de precios (columnas «PV antes de IVA» / «PV IVA incluido») y «Flujo de caja», ubicadas por sus títulos |
-| 8 · Indicadores | Capital propio / A O&M / Prestamo 5 años | G49:Z52, B61, B64:D67; fila 3; L7, D5, D6 |
+| 8 · Indicadores | Capital propio / Producción / Prestamo 5 años | G49:Z52, B61, B64:D67; O&M (ver abajo); L7, D5, D6 |
 | Disponibilidad en la red | — | capacidad del TR (kVA) y captura: se ingresan a mano |
-| Indicadores con financiamiento | Análisis cliente financiamiento / Prestamo 5 años / A O&M | tabla «5 años / 20 años», fila «Flujo acumulado» (millones), «Pago mensual», O&M × 1,19 |
+| Indicadores con financiamiento | Análisis cliente financiamiento / Prestamo 5 años / Producción | tabla «5 años / 20 años», fila «Flujo acumulado» (millones), «Pago mensual», O&M × 1,19 |
 | O&M y Garantías | — | texto fijo editable |
+
+### Costos de O&M (diapositivas de indicadores)
+
+- Hoja **Producción**, bloque **«Costos para el cliente CP»**: se suman mes a mes las filas **Mantenimiento**, **Reposición** y **Operación**.
+- Se empieza en el primer mes (columna con fecha) que tiene algún valor de O&M.
+- **Anual** = 12 meses × 1,19 · **5 años** = 60 meses × 1,19, redondeados a miles.
+- En el paso 3 cada valor muestra el cálculo: meses usados, suma de cada fila, total y el × 1,19.
+- Si el Excel no trae ese bloque, se usa la hoja «A O&M» (primer año completo y 5 años × 1,19).
+- Las celdas con error de Excel (#¡VALOR!, #N/A…) se toman como vacías en toda la lectura.
 | Beneficios tributarios | SIGO | el bloque de 3 valores que calcula el Excel (IVA; antes de IVA ÷ 2; antes de IVA ÷ 5), esté donde esté; si no existe: PV IVA incluido − PV antes de IVA, ÷ 2 y ÷ 5 |
 
 ## Cotización

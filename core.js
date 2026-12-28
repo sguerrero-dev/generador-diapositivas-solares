@@ -18,11 +18,12 @@ function makeReader(wb) {
   for (const n of wb.SheetNames) map[norm(n)] = wb.Sheets[n];
   const missing = new Set();
   const sh = name => { const s = map[norm(name)]; if (!s) missing.add(name); return s; };
-  const v = (name, addr) => { const s = sh(name); const c = s && s[addr]; return c ? c.v : null; };
+  // celdas con error de Excel (#¡VALOR!, #N/A, #DIV/0!…) se tratan como vacías: su código interno no es un dato
+  const v = (name, addr) => { const s = sh(name); const c = s && s[addr]; return c && c.t !== 'e' ? c.v : null; };
   const num = (name, addr) => { const x = v(name, addr); return typeof x === 'number' && isFinite(x) ? x : (x != null && !isNaN(parseFloat(x)) ? parseFloat(x) : null); };
   const row = (name, r, c1, c2) => { const out = []; for (let c = XLSX.utils.decode_col(c1); c <= XLSX.utils.decode_col(c2); c++) out.push(v(name, XLSX.utils.encode_col(c) + r)); return out; };
   const col = (name, c, r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push(v(name, c + r)); return out; };
-  const cells = name => { const s = sh(name); if (!s) return []; return Object.keys(s).filter(k => k[0] !== '!').map(k => { const d = XLSX.utils.decode_cell(k); return { r: d.r, c: d.c, v: s[k].v }; }); };
+  const cells = name => { const s = sh(name); if (!s) return []; return Object.keys(s).filter(k => k[0] !== '!' && s[k].t !== 'e').map(k => { const d = XLSX.utils.decode_cell(k); return { r: d.r, c: d.c, v: s[k].v }; }); };
   const at = (name, r, c) => v(name, XLSX.utils.encode_cell({ r, c }));
   const atn = (name, r, c) => { const x = at(name, r, c); return typeof x === 'number' && isFinite(x) ? x : null; };
   return { v, num, row, col, cells, at, atn, missing };
@@ -172,6 +173,7 @@ function extract(wb) {
   D.s8.omAnual = omFull >= 0 ? r1000(om[omFull]) : 0;
   D.s8.om5 = first >= 0 ? r1000(om.slice(first, first + 5).reduce((a, b) => a + b, 0)) : 0;
   D.s8.omFuente = 'A O&M';
+  D.why = Object.assign(D.why || {}, { 's8.omAnual': 'A O&M · fila O&M, primer año completo × 1,19 (el Excel no trae el bloque «Costos para el cliente» en Producción)', 's8.om5': 'A O&M · fila O&M, 5 años × 1,19' });
   // Preferido: hoja Producción, bloque «Costos para el cliente»: Mantenimiento + Reposición + Operación mes a mes,
   // desde el primer mes con O&M; 12 meses = anual, 60 meses = 5 años; × 1,19 (IVA) y redondeado a miles.
   {
@@ -187,12 +189,19 @@ function extract(wb) {
         const meses = cs.filter(x => x.r === h.r && typeof x.v === 'number' && x.v > 30000).map(x => x.c).sort((a, b) => a - b); // columnas con fecha
         let c0 = -1; for (const c of meses) { if (rows.some(r => n(r, c) > 0)) { c0 = c; break; } }
         if (rows.length && c0 > 0) {
-          const sum = k => { let t = 0; for (let c = c0; c < c0 + k; c++) rows.forEach(r => { t += n(r, c); }); return t; };
-          const y1 = sum(12), y5 = sum(60);
-          if (y1 > 0) {
-            D.s8.omAnual = r1000(y1); D.s8.om5 = r1000(y5);
-            const d0 = at[h.r + ',' + c0]; D.s8.omFuente = 'Producción';
-            D.s8.omDesde = typeof d0 === 'number' && typeof XLSX !== 'undefined' ? XLSX.SSF.format('mmm-yy', d0) : '';
+          // suma por fila en una ventana de k meses (solo columnas con fecha), para poder explicar el resultado
+          const win = k => { const cols = meses.filter(c => c >= c0).slice(0, k); const parts = rows.map(r => cols.reduce((t, c) => t + n(r, c), 0)); return { cols, parts, total: parts.reduce((a, b) => a + b, 0) }; };
+          const w1 = win(12), w5 = win(60);
+          if (w1.total > 0) {
+            D.s8.omAnual = r1000(w1.total); D.s8.om5 = r1000(w5.total);
+            const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+            const mes = c => { const d = at[h.r + ',' + c]; const p = typeof d === 'number' ? XLSX.SSF.parse_date_code(d) : null; return p ? MES[p.m - 1] + '-' + String(p.y).slice(2) : XLSX.utils.encode_col(c); };
+            const names = rows.map(r => String(at[r + ',0']).trim());
+            const m$ = x => '$' + new Intl.NumberFormat('es-CO').format(Math.round(x));
+            const why = (w, k) => `Producción · Costos para el cliente, ${mes(w.cols[0])} a ${mes(w.cols[w.cols.length - 1])} (${w.cols.length} meses${w.cols.length < k ? ', el Excel no trae más' : ''}): ` +
+              names.map((nm, i) => `${nm} ${m$(w.parts[i])}`).join(' + ') + ` = ${m$(w.total)} × 1,19 = ${m$(r1000(w.total))}`;
+            D.s8.omFuente = 'Producción'; D.s8.omDesde = mes(c0);
+            D.why = Object.assign(D.why || {}, { 's8.omAnual': why(w1, 12), 's8.om5': why(w5, 60) });
           }
         }
       }

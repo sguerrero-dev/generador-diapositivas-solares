@@ -234,7 +234,7 @@ textarea.t{font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--l
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 <script src="assets.js?v=20261222d"></script>
-<script src="core.js?v=20261228a"></script>
+<script src="core.js?v=20261228b"></script>
 <script src="deckhtml.js?v=20261222d"></script>
 <script src="cotizacion.js?v=20261222d"></script>
 <script src="../generador-contratos/vendor/msal-browser.min.js"></script>
@@ -281,7 +281,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 function review() {
   const arrs = `Tablas y gráficas leídas: ${D.s3.meses.length} meses de costo de energía, ${D.s5.horaConsumo.length} horas de funcionamiento, ${D.s6.meses.length} meses de factura, ${D.s7.detalle.length} filas de detalle y ${D.s7.flujo.length} de flujo de caja${D.src ? '' : ' (SIGO)'}, ${D.s8.anios.length} años de flujo acumulado.` + (D.img && Object.keys(D.img).length ? ` ${Object.keys(D.img).length} gráficas se copiaron como imagen, porque el PDF no trae sus datos.` : '');
-  const de = (p, l) => !D.src ? l : D.src[p] || 'No está en la propuesta: escríbelo si lo tienes';
+  const de = (p, l) => !D.src ? ((D.why && D.why[p]) || l) : D.src[p] || 'No está en la propuesta: escríbelo si lo tienes';
   $('rev').innerHTML = FIELDS.map(([g, fs]) => `<fieldset><legend>${esc(g)}</legend><div class="grid">${fs.map(([p, l, src, t]) =>
     `<label class="f">${esc(p === 's8.ahorro10' && D.s8.ahorroAnios ? l.replace('10 años', D.s8.ahorroAnios + ' años') : l)}<input class="t" data-p="${p}" data-t="${t}" ${t === 't' ? '' : 'inputmode="decimal"'} value="${esc(show(get(p), t))}"><span class="src">${esc(de(p, src))}</span></label>`).join('')}</div></fieldset>`).join('') + `<p class="arr">${esc(arrs)}</p>`;
   $('rev').querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
