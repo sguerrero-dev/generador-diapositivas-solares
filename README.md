@@ -47,9 +47,9 @@ Todo corre en el navegador; el Excel no se envía a ningún servidor.
 
 - Hoja **Producción**, bloque **«Costos para el cliente CP»**: se suman mes a mes las filas **Mantenimiento**, **Reposición** y **Operación**.
 - Se empieza en el primer mes (columna con fecha) que tiene algún valor de O&M.
-- **Anual** = 12 meses × 1,19 · **5 años** = 60 meses × 1,19, redondeados a miles.
-- En el paso 3 cada valor muestra el cálculo: meses usados, suma de cada fila, total y el × 1,19.
-- Si el Excel no trae ese bloque, se usa la hoja «A O&M» (primer año completo y 5 años × 1,19).
+- **Anual** = suma de 12 meses · **5 años** = suma de 60 meses. Sin multiplicar por 1,19.
+- En el paso 3 cada valor muestra el cálculo: meses usados, suma de cada fila y total.
+- Si el Excel no trae ese bloque, se usa la hoja «A O&M» (primer año completo y 5 años), también sin × 1,19.
 - Las celdas con error de Excel (#¡VALOR!, #N/A…) se toman como vacías en toda la lectura.
 | Beneficios tributarios | SIGO | el bloque de 3 valores que calcula el Excel (IVA; antes de IVA ÷ 2; antes de IVA ÷ 5), esté donde esté; si no existe: PV IVA incluido − PV antes de IVA, ÷ 2 y ÷ 5 |
 

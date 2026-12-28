@@ -168,14 +168,14 @@ function extract(wb) {
   const first = om.findIndex(x => x > 0);
   // primer año completo: si el primero es parcial (menos del 60 % del siguiente), se toma el siguiente
   const omFull = first >= 0 && om[first + 1] && om[first] < 0.6 * om[first + 1] ? first + 1 : first;
-  // O&M con IVA incluido (× 1,19), redondeado a miles
-  const r1000 = x => Math.round(x * 1.19 / 1000) * 1000;
+  // O&M: suma directa de los meses, sin multiplicar por 1,19 (decisión dic 2026), en pesos enteros
+  const r1000 = x => Math.round(x);
   D.s8.omAnual = omFull >= 0 ? r1000(om[omFull]) : 0;
   D.s8.om5 = first >= 0 ? r1000(om.slice(first, first + 5).reduce((a, b) => a + b, 0)) : 0;
   D.s8.omFuente = 'A O&M';
-  D.why = Object.assign(D.why || {}, { 's8.omAnual': 'A O&M · fila O&M, primer año completo × 1,19 (el Excel no trae el bloque «Costos para el cliente» en Producción)', 's8.om5': 'A O&M · fila O&M, 5 años × 1,19' });
+  D.why = Object.assign(D.why || {}, { 's8.omAnual': 'A O&M · fila O&M, primer año completo (el Excel no trae el bloque «Costos para el cliente» en Producción)', 's8.om5': 'A O&M · fila O&M, 5 años' });
   // Preferido: hoja Producción, bloque «Costos para el cliente»: Mantenimiento + Reposición + Operación mes a mes,
-  // desde el primer mes con O&M; 12 meses = anual, 60 meses = 5 años; × 1,19 (IVA) y redondeado a miles.
+  // desde el primer mes con O&M; 12 meses = anual, 60 meses = 5 años; suma directa, sin × 1,19.
   {
     const cs = R.cells('Producción');
     if (cs.length) {
@@ -199,7 +199,7 @@ function extract(wb) {
             const names = rows.map(r => String(at[r + ',0']).trim());
             const m$ = x => '$' + new Intl.NumberFormat('es-CO').format(Math.round(x));
             const why = (w, k) => `Producción · Costos para el cliente, ${mes(w.cols[0])} a ${mes(w.cols[w.cols.length - 1])} (${w.cols.length} meses${w.cols.length < k ? ', el Excel no trae más' : ''}): ` +
-              names.map((nm, i) => `${nm} ${m$(w.parts[i])}`).join(' + ') + ` = ${m$(w.total)} × 1,19 = ${m$(r1000(w.total))}`;
+              names.map((nm, i) => `${nm} ${m$(w.parts[i])}`).join(' + ') + ` = ${m$(r1000(w.total))}`;
             D.s8.omFuente = 'Producción'; D.s8.omDesde = mes(c0);
             D.why = Object.assign(D.why || {}, { 's8.omAnual': why(w1, 12), 's8.om5': why(w5, 60) });
           }
@@ -500,7 +500,7 @@ function build(D, opts) {
       [fv('% ahorro', 0, 'center'), fv(pct(D.fin.vc.pct[0]), 0, 'center'), fv(pct(D.fin.vc.pct[1]), 0, 'center')]];
     s.addTable(fr, { x: 0.46, y: 3.68, w: 4.37, colW: [1.45, 1.46, 1.46], fontFace: FB, fontSize: 9.5, color: C.ink, rowH: 0.3, margin: [0, 0.06, 0, 0.06], valign: 'middle' });
     if (gim.fin) recorteGraf(s, gim.fin, { x: 5.03, y: 3.46, w: 7.81, h: 3.26 }); else s.addChart('bar', [{ name: 'Flujo acumulado', labels: D.fin.anios, values: D.fin.acum }], { x: 5.03, y: 3.46, w: 7.81, h: 3.26, chartColors: [C.green], barGapWidthPct: 60, showTitle: true, title: 'Flujo acumulado', titleFontSize: 13, titleColor: '7F7F7F', titleBold: true, showValue: true, dataLabelFontSize: 7, dataLabelPosition: 'outEnd', dataLabelFormatCode: '0', valAxisLabelFontSize: 8, catAxisLabelFontSize: 8, catAxisLabelRotate: -90, valGridLine: { style: 'none' }, catAxisLabelPos: 'low' });
-    s.addText('*Ahorro sin descontar beneficios tributarios\n** Valores estimados de O&M para cálculo de indicadores financieros IVA incluido', { x: 0.34, y: 6.6, w: 7.5, h: 0.7, fontFace: FB, fontSize: 12, color: C.ink, margin: 0 });
+    s.addText('*Ahorro sin descontar beneficios tributarios\n** Valores estimados de O&M para cálculo de indicadores financieros', { x: 0.34, y: 6.6, w: 7.5, h: 0.7, fontFace: FB, fontSize: 12, color: C.ink, margin: 0 });
     img(s, 'icon', 12.25, 6.71, 0.59, 0.62);
   }
 
